@@ -1,0 +1,473 @@
+{
+    "additionalProperties": false,
+    "properties": {
+        "$schema": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "default": null,
+            "title": "$Schema"
+        },
+        "include": {
+            "items": {
+                "minLength": 1,
+                "type": "string"
+            },
+            "title": "Include",
+            "type": "array"
+        },
+        "tests": {
+            "items": {
+                "$ref": "#/$defs/TestModel"
+            },
+            "title": "Tests",
+            "type": "array"
+        },
+        "variables": {
+            "patternProperties": {
+                "^[a-zA-Z_][a-zA-Z0-9_]*$": {}
+            },
+            "propertyNames": {
+                "minLength": 1
+            },
+            "title": "Variables",
+            "type": "object"
+        },
+        "settings": {
+            "patternProperties": {
+                "^[a-zA-Z_][a-zA-Z0-9_]*$": {
+                    "additionalProperties": true,
+                    "type": "object"
+                }
+            },
+            "propertyNames": {
+                "minLength": 1
+            },
+            "title": "Settings",
+            "type": "object",
+            "properties": {
+                "common_steps": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    }
+                }
+            }
+        }
+    },
+    "title": "_XeetFullModel",
+    "type": "object",
+    "$defs": {
+        "ExecStepModel": {
+            "additionalProperties": false,
+            "properties": {
+                "base": {
+                    "default": "",
+                    "title": "Base",
+                    "type": "string"
+                },
+                "type": {
+                    "default": "",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "name": {
+                    "default": "",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "timeout": {
+                    "anyOf": [
+                        {
+                            "minimum": 0,
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Timeout"
+                },
+                "shell_path": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Shell Path"
+                },
+                "cmd": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Cmd"
+                },
+                "use_shell": {
+                    "default": false,
+                    "title": "Use Shell",
+                    "type": "boolean"
+                },
+                "output_behavior": {
+                    "$ref": "#/$defs/_OutputBehavior",
+                    "default": "unify"
+                },
+                "cwd": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Cwd"
+                },
+                "env": {
+                    "anyOf": [
+                        {
+                            "additionalProperties": {
+                                "type": "string"
+                            },
+                            "type": "object"
+                        },
+                        {
+                            "type": "string"
+                        }
+                    ],
+                    "title": "Env"
+                },
+                "env_file": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Env File"
+                },
+                "use_os_env": {
+                    "default": false,
+                    "title": "Use Os Env",
+                    "type": "boolean"
+                },
+                "allowed_rc": {
+                    "anyOf": [
+                        {
+                            "items": {
+                                "type": "integer"
+                            },
+                            "type": "array"
+                        },
+                        {
+                            "type": "string"
+                        }
+                    ],
+                    "default": [
+                        0
+                    ],
+                    "title": "Allowed Rc"
+                },
+                "stdout_file": {
+                    "default": "stdout",
+                    "minLength": 1,
+                    "title": "Stdout File",
+                    "type": "string"
+                },
+                "stderr_file": {
+                    "default": "stderr",
+                    "minLength": 1,
+                    "title": "Stderr File",
+                    "type": "string"
+                },
+                "expected_stdout": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Expected Stdout"
+                },
+                "expected_stderr": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Expected Stderr"
+                },
+                "expected_stdout_file": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Expected Stdout File"
+                },
+                "expected_stderr_file": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Expected Stderr File"
+                },
+                "debug_new_line": {
+                    "default": false,
+                    "title": "Debug New Line",
+                    "type": "boolean"
+                },
+                "output_filters": {
+                    "items": {
+                        "$ref": "#/$defs/StrFilterData"
+                    },
+                    "title": "Output Filters",
+                    "type": "array"
+                },
+                "shell": {
+                    "default": false,
+                    "title": "Use Shell",
+                    "type": "boolean"
+                }
+            },
+            "title": "ExecStepModel",
+            "type": "object"
+        },
+        "StepsInheritType": {
+            "enum": [
+                "prepend",
+                "append",
+                "replace"
+            ],
+            "title": "StepsInheritType",
+            "type": "string"
+        },
+        "StrFilterData": {
+            "additionalProperties": false,
+            "properties": {
+                "from_str": {
+                    "title": "From Str",
+                    "type": "string"
+                },
+                "to_str": {
+                    "title": "To Str",
+                    "type": "string"
+                },
+                "regex": {
+                    "default": false,
+                    "title": "Regex",
+                    "type": "boolean"
+                },
+                "from_re": {
+                    "anyOf": [
+                        {
+                            "format": "regex",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "From Re"
+                }
+            },
+            "required": [
+                "from_str",
+                "to_str"
+            ],
+            "title": "StrFilterData",
+            "type": "object"
+        },
+        "TestModel": {
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "minLength": 1,
+                    "pattern": "^[a-zA-Z0-9_-]*$",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "base": {
+                    "default": "",
+                    "minLength": 1,
+                    "pattern": "^[a-zA-Z0-9_-]*$",
+                    "title": "Base",
+                    "type": "string"
+                },
+                "abstract": {
+                    "default": false,
+                    "title": "Abstract",
+                    "type": "boolean"
+                },
+                "short_desc": {
+                    "default": "",
+                    "maxLength": 75,
+                    "title": "Short Desc",
+                    "type": "string"
+                },
+                "long_desc": {
+                    "default": "",
+                    "title": "Long Desc",
+                    "type": "string"
+                },
+                "groups": {
+                    "items": {
+                        "minLength": 1,
+                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                        "type": "string"
+                    },
+                    "title": "Groups",
+                    "type": "array"
+                },
+                "pre_run": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    },
+                    "title": "Pre Run",
+                    "type": "array"
+                },
+                "run": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    },
+                    "title": "Run",
+                    "type": "array"
+                },
+                "post_run": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    },
+                    "title": "Post Run",
+                    "type": "array"
+                },
+                "expected_failure": {
+                    "default": false,
+                    "title": "Expected Failure",
+                    "type": "boolean"
+                },
+                "skip": {
+                    "default": false,
+                    "title": "Skip",
+                    "type": "boolean"
+                },
+                "skip_reason": {
+                    "default": "",
+                    "title": "Skip Reason",
+                    "type": "string"
+                },
+                "var_map": {
+                    "patternProperties": {
+                        "^[a-zA-Z_][a-zA-Z0-9_]*$": {}
+                    },
+                    "propertyNames": {
+                        "minLength": 1
+                    },
+                    "title": "Var Map",
+                    "type": "object"
+                },
+                "inherit_variables": {
+                    "default": true,
+                    "title": "Inherit Variables",
+                    "type": "boolean"
+                },
+                "pre_run_inheritance": {
+                    "$ref": "#/$defs/StepsInheritType",
+                    "default": "replace"
+                },
+                "run_inheritance": {
+                    "$ref": "#/$defs/StepsInheritType",
+                    "default": "replace"
+                },
+                "post_run_inheritance": {
+                    "$ref": "#/$defs/StepsInheritType",
+                    "default": "replace"
+                },
+                "variables": {
+                    "patternProperties": {
+                        "^[a-zA-Z_][a-zA-Z0-9_]*$": {}
+                    },
+                    "propertyNames": {
+                        "minLength": 1
+                    },
+                    "title": "Var Map",
+                    "type": "object"
+                },
+                "vars": {
+                    "patternProperties": {
+                        "^[a-zA-Z_][a-zA-Z0-9_]*$": {}
+                    },
+                    "propertyNames": {
+                        "minLength": 1
+                    },
+                    "title": "Var Map",
+                    "type": "object"
+                }
+            },
+            "required": [
+                "name"
+            ],
+            "title": "TestModel",
+            "type": "object"
+        },
+        "_OutputBehavior": {
+            "enum": [
+                "unify",
+                "split"
+            ],
+            "title": "_OutputBehavior",
+            "type": "string"
+        }
+    }
+}
