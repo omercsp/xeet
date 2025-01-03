@@ -210,7 +210,6 @@ class Test:
         if self.model.abstract:
             raise XeetException("Can't run abstract tasks")
 
-        self.setup(setup_steps=True)
         res = TestResult(test=self)
         if self.error:
             res.status = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
@@ -220,6 +219,12 @@ class Test:
             self.notify("marked to be skipped", dbg_pr=True)
             res.status = TestStatus(TestPrimaryStatus.Skipped)
             res.status_reason = self.model.skip_reason
+            return res
+
+        self.setup(setup_steps=True)
+        if self.error:
+            res.status = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
+            res.status_reason = self.error
             return res
 
         if not self.main_phase.steps:
