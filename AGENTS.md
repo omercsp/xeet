@@ -84,7 +84,8 @@ Two syntaxes, resolved through a scoped parent chain (`RuntimeInfo.xvars`
 System variables (prefix `XEET_`; user variables using this prefix are
 rejected at validation time): `XEET_CWD`, `XEET_ROOT`, `XEET_OUT_DIR`,
 `XEET_EXPECTED_DIR`, `XEET_TEST_NAME`, `XEET_TEST_OUT_DIR`,
-`XEET_STEP_OUT_DIR`, `XEET_STEP_INDEX`, `XEET_ITERATIONS`, `XEET_DEBUG`.
+`XEET_STEP_OUT_DIR`, `XEET_STEP_INDEX`, `XEET_ITERATIONS`, `XEET_DEBUG`,
+`XEET_PLATFORM`.
 
 ## Extension points
 
