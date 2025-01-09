@@ -49,7 +49,7 @@ echo "============================"
 export XEET_PKG_VENV_PATH=${venv_dir}
 # The suite refers to its expected files by paths relative to its own directory
 cd "${SCRIPT_DIR}"
-xeet run -c ${SCRIPT_DIR}/xeet.yaml "$@"
+xeet run -j -c ${SCRIPT_DIR}/xeet.yaml "$@"
 
 ret=$?
 _fini_pkg_env

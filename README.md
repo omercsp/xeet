@@ -19,6 +19,7 @@
   - **Step Inheritance**: Reference reusable step definitions via JSONPath (`settings.common_steps.*`).
 - **Flexible Verification**: Match standard output and standard error against strings or expected files, with regex/string scrubbing filters for hermetic diffs.
 - **Scoped Variable System**: Recursive string interpolation (`{var}`), environment variable access (`{$ENV_VAR}`), object references (`$ref://...`), and built-in runtime variables (`{XEET_ROOT}`, `{XEET_OUT_DIR}`, etc.).
+- **Parallel Execution**: Execute tests concurrently across worker threads with `-j/--jobs` (defaults to auto-detecting core count).
 - **Fine-Grained Filtering**: Select tests by exact name, fuzzy match, or tag groups with include/exclude rules.
 - **Rich Terminal UI**: Live progress display with customizable output detail, timing breakdowns, and `--debug` live process tailing.
 
@@ -182,6 +183,7 @@ A list of test descriptors.
 | `use_shell` | `boolean` | `false` | Execute command via shell (alias: `shell`). |
 | `shell_path` | `string` | `null` | Custom shell executable path. |
 | `timeout` | `float` | `null` | Maximum execution time in seconds before terminating. |
+| `stop_process_wait` | `float` | `3` | Seconds to wait for the process to end after it was asked to stop, before it is killed. |
 | `allowed_rc` | `list[int] \| "*"` | `[0]` | Acceptable return codes (use `"*"` to accept any exit code). |
 | `output_behavior` | `unify \| split` | `unify` | Combine stdout/stderr into one stream, or split them. |
 | `stdout_file` | `string` | `"stdout"` | Output capture filename for stdout. |
@@ -326,6 +328,10 @@ xeet run -X slow                     # Exclude tests in group 'slow'
 
 # Repeat execution (multi-iteration testing)
 xeet run -r 5
+
+# Parallel execution across worker threads
+xeet run -j                          # Auto-detects half of CPU cores
+xeet run -j 4                        # Run with 4 concurrent worker threads
 
 # Control output verbosity
 xeet run --verbose                   # Detailed per-test output, timings, criteria

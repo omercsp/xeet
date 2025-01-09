@@ -263,6 +263,12 @@
                     "title": "Output Filters",
                     "type": "array"
                 },
+                "stop_process_wait": {
+                    "default": 3,
+                    "minimum": 0,
+                    "title": "Stop Process Wait",
+                    "type": "number"
+                },
                 "shell": {
                     "default": false,
                     "title": "Use Shell",
