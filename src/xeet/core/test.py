@@ -22,6 +22,23 @@ class StepsInheritType(str, Enum):
     Replace = "replace"
 
 
+class _ResouceRequiremnt(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    pool: XeetToken
+    count: int = Field(1, ge=1)
+    names: list[XeetToken] = Field(default_factory=list)
+    as_var: str = _EMPTY_STR
+
+    @model_validator(mode='after')
+    def post_validate(self) -> "_ResouceRequiremnt":
+        if "names" in self.model_fields_set and "count" in self.model_fields_set:
+            raise ValueError("Resource requirement can't have both 'names' and 'count'")
+        if len(set([n for n in self.names])) != len(self.names):
+            raise ValueError("Resource names must be unique")
+
+        return self
+
+
 class TestModel(BaseModel):
     model_config = ConfigDict(extra='forbid')
     name: str = Field(pattern=_TEST_NANE_PATTERN, min_length=1)
@@ -38,6 +55,9 @@ class TestModel(BaseModel):
     skip_reason: str = _EMPTY_STR
     var_map: XeetVarsModel = Field(default_factory=XeetVarsModel,
                                    validation_alias=AliasChoices("var_map", "variables", "vars"))
+
+    #  Resource requirements
+    resources: list[_ResouceRequiremnt] = Field(default_factory=list)
 
     # Inheritance behavior
     inherit_variables: bool = True
@@ -93,6 +113,15 @@ class TestModel(BaseModel):
 
     def post_run_steps(self) -> list[Any]:
         return self._step_list("post_run")
+
+    #  Not every field shouild use this. Some fields are not to be inherited.
+    def _inherited_value(self, name: str) -> Any:
+        if name not in self.model_fields_set and self.parent:
+            return self.parent._inherited_value(name)
+        return getattr(self, name)
+
+    def resource_list(self) -> list[_ResouceRequiremnt]:
+        return self._inherited_value("resources")
 
 
 @dataclass
