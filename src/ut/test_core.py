@@ -620,3 +620,22 @@ def test_thread_support(xut: XeetUnittest):
     for res in results:
         assert res.status.primary == TestPrimaryStatus.Passed
         assert res.duration >= 1
+
+
+@pytest.mark.parametrize("as_var", ["global_var", "test_var", "XEET_TEST_NAME", "twice"])
+def test_resource_variable_clash(xut: XeetUnittest, as_var: str):
+    xut.add_var("global_var", 1)
+    xut.add_resource("pool", "", "value")
+    xut.add_resource("other", "", "value")
+    resources = [{"pool": "pool", "as_var": as_var}]
+    if as_var == "twice":
+        resources.append({"pool": "other", "as_var": as_var})
+    xut.add_test(TEST0, variables={"test_var": 1}, run=[DUMMY_OK_STEP_DESC], resources=resources)
+    xut.add_test(TEST1, run=[DUMMY_OK_STEP_DESC], resources=[{"pool": "pool"}, {"pool": "other"}],
+                 save=True)
+
+    first, second = xut.run_tests_list([TEST0, TEST1])
+    assert first.status == TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
+    assert f"Variable '{as_var}' already exists" in first.status_reason
+    #  The resources that the failed test took were released
+    assert second.status == PASSED_TEST_STTS
