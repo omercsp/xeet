@@ -64,6 +64,12 @@ tests:
     run:
       - cmd: '{run_cmd} -t 004_fail_over_rc,008_bad_desc'
         base: settings.base_test_step_rc3
+  - name: 010_threads_sanity
+    groups: [sanity, threads, run]
+    run:
+      - cmd: '{run_cmd} --jobs=4 --concise | sort'
+        base: settings.base_test_step
+        use_shell: true
   - name: 200_list_tests
     groups: [sanity, list]
     short_desc: Test list command
