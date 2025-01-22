@@ -27,9 +27,9 @@ def test_bad_step(xut: XeetUnittest, step: dict, error: str):
     assert test.error.startswith("error initializing main step 1: ")
     assert error in test.error
     run_res = xut.run_tests()
-    assert run_res.test_result(TEST0, 0).status == \
+    assert run_res.test_result(TEST0, 0, 0).status == \
         TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
-    assert run_res.test_result(TEST1, 0).status == PASSED_TEST_STTS
+    assert run_res.test_result(TEST1, 0, 0).status == PASSED_TEST_STTS
 
 
 @pytest.mark.parametrize("default, error", [

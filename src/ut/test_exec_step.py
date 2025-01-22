@@ -59,7 +59,7 @@ def test_var_expansions(xut: XeetUnittest):
     run_res = xut.run_tests(names={TEST0, TEST1, TEST2})
     for test in [TEST0, TEST1, TEST2]:
         expected = xut.gen_test_res(test, status=init_err_status)
-        res = run_res.test_result(test, 0)
+        res = run_res.test_result(test, 0, 0)
         assert_test_results_equal(res, expected)
 
     expected = xut.gen_test_res(TEST3, status=PASSED_TEST_STTS,
@@ -474,7 +474,7 @@ def test_run_system_variables(xut: XeetUnittest, iterations: int, debug: bool):
 
     root = os.path.dirname(xut.file_path)
     for i in range(iterations):
-        res = run_res.test_result(TEST0, i)
+        res = run_res.test_result(TEST0, i, 0)
         assert res.status == PASSED_TEST_STTS, res.error_summary()
         out_dir = f"{root}/xeet.out" + (f"/i{i}" if iterations > 1 else "")
         steps = [*res.pre_run_res.steps_results, *res.main_res.steps_results,

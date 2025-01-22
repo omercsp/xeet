@@ -543,7 +543,7 @@ def test_broken_test_is_reported(xut: XeetUnittest, broken: dict):
     #  Whichever way the tests are selected
     for criteria in ({}, {"include_groups": [GROUP0]}, {"names": {TEST0, TEST1}}):
         run_res = xut.run_tests(**criteria)
-        results = run_res.iter_results[0].results
+        results = run_res.iter_results[0].mtrx_results[0].results
         assert {TEST0, TEST1} <= set(results)
         assert results[TEST0].status == \
             TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
@@ -575,7 +575,7 @@ def test_unnamed_tests(xut: XeetUnittest, tmp_path):
     xut.add_test(TEST0, groups=[GROUP0], run=step, save=True)
 
     for criteria in ({}, {"include_groups": [GROUP0]}):
-        results = xut.run_tests(**criteria).iter_results[0].results
+        results = xut.run_tests(**criteria).iter_results[0].mtrx_results[0].results
         #  each one is reported
         unnamed = [f"<unnamed #{i}>" for i in (1, 2, 3)]
         assert list(results) == [*unnamed, TEST0]
@@ -600,7 +600,7 @@ def test_name_not_a_string(xut: XeetUnittest, tmp_path, name: object, in_include
     xut.add_test(TEST0, groups=[GROUP0], run=[DUMMY_OK_STEP_DESC], save=True)
 
     run_res = xut.run_tests(include_groups=[GROUP0])
-    results = run_res.iter_results[0].results
+    results = run_res.iter_results[0].mtrx_results[0].results
     assert list(results) == ["<unnamed #1>", TEST0]
     assert results["<unnamed #1>"].status_reason == f"Test name must be a string, not {name!r}"
     assert results[TEST0].status == PASSED_TEST_STTS
