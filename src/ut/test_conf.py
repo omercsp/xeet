@@ -174,9 +174,12 @@ def test_root_of_default_configuration_file(tmp_path: Path, monkeypatch: pytest.
     #  names that are reserved for the system variables
     ("c.yaml", "variables: {XEET_ROOT: 1}", "Invalid user variable name 'XEET_ROOT'"),
     ("c.yaml", "variables: {XEET_NEW: 1}", "Invalid user variable name 'XEET_NEW'"),
+    ("c.yaml", "matrix: {XEET_CWD: [1]}", "Invalid user variable name 'XEET_CWD'"),
     #  names that collide
     ("c.yaml", "tests: [{name: a}, {name: a}]", "Duplicate test name 'a'"),
     ("c.yaml", "tests: [{name: a}, {name: ' a '}]", "Duplicate test name 'a'"),
+    ("c.yaml", "{variables: {v: 1}, matrix: {v: [1]}}",
+     "Matrix names conflict with the existing variables: v"),
 ])
 def test_bad_configuration_file(conf_xvars: XeetVars, tmp_path: Path, name: str, content: str,
                                 expected: str):

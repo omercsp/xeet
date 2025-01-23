@@ -463,7 +463,7 @@ def test_expected_output_and_file(xut: XeetUnittest, stream: str):
     assert xut.run_test(TEST0).status == _INIT_ERR_STTS
 
 
-@pytest.mark.parametrize("iterations, debug", [(1, False)])
+@pytest.mark.parametrize("iterations, debug", [(1, False), (2, True)])
 def test_run_system_variables(xut: XeetUnittest, iterations: int, debug: bool):
     cmd = (f"{ECHOCMD} --no-newline {{XEET_ITERATIONS}} {{XEET_DEBUG}} {{XEET_STEP_OUT_DIR}} "
            "{XEET_EXPECTED_DIR}")

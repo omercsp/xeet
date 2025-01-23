@@ -7,6 +7,7 @@ from xeet.core.driver import xeet_driver
 from pathlib import Path
 import json
 import os
+import re
 import subprocess
 import sys
 import yaml
@@ -133,14 +134,49 @@ def test_info_expansion(xut: XeetUnittest, xeet):
     assert out.index(TEST0) < out.index("-" * 80) < out.index(TEST1)
 
 
-@pytest.mark.parametrize("args, error", [
-    (["-t", "nope"], "No tests found"),
+@pytest.mark.parametrize("args, shown", [
+    ([], "Printable {m}"),
+    (["-p", "1"], "Printable {m}"),
+    (["-x"], "Printable a"),
+    (["-x", "-p", "0"], "Printable a"),
+    (["-x", "-p", "1"], "Printable b"),
 ])
-def test_info_errors(xut: XeetUnittest, xeet, args: list[str], error: str):
+def test_info_of_a_global_matrix_permutation(xut: XeetUnittest, xeet, args: list[str],
+                                             shown: str):
+    xut.add_matrix("m", ["a", "b"])
+    xut.add_test(TEST0, run=[gen_dummy_step_desc(dummy_val0="{m}")], save=True)
+    rc, out, _ = xeet("info", "-c", xut.file_path, "-t", TEST0, *args)
+    assert rc == 0
+    assert shown in out
+
+
+@pytest.mark.parametrize("matrix, args, error", [
+    (True, ["-t", TEST0, "-p", "2"], "Matrix permutation index 2 out of range"),
+    (False, ["-t", TEST0, "-p", "0"], "Configuration has no global matrix"),
+    (False, ["-t", "nope"], "No tests found"),
+])
+def test_info_errors(xut: XeetUnittest, xeet, matrix: bool, args: list[str], error: str):
+    if matrix:
+        xut.add_matrix("m", ["a", "b"])
     xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], save=True)
     rc, _, err = xeet("info", "-c", xut.file_path, *args)
     assert rc == 255
     assert error in err
+
+
+@pytest.mark.parametrize("args, shown", [
+    ([], False),
+    (["--verbose"], True),
+    (["--display=+matrix_values"], True),
+    (["--verbose", "--display=-matrix_values"], False),
+])
+def test_run_shows_matrix_values(xut: XeetUnittest, xeet, args: list[str], shown: bool):
+    xut.add_matrix("m", ["a", "b"])
+    xut.add_matrix("n", [1])
+    xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], save=True)
+    rc, out, _ = xeet("run", "-c", xut.file_path, *args)
+    assert rc == 0
+    assert ("Matrix values:\n  m: a, b\n  n: 1\n" in out) == shown
 
 
 def test_run_without_tests(xut: XeetUnittest, xeet):
@@ -206,6 +242,21 @@ def test_error_message_is_unchanged(xut: XeetUnittest, xeet):
     assert f"No such test: {_TEXT}" in err
 
 
+def test_run_output_is_unchanged(xut: XeetUnittest, xeet):
+    xut.add_matrix("m", [_TEXT, "other"])
+    xut.add_test(TEST0, skip=True, skip_reason=_TEXT)
+    xut.add_test("bad [/x]", save=True)
+
+    rc, out, _ = xeet("run", "-c", xut.file_path, "--verbose")
+    assert rc == 2
+    assert f"  m: {_TEXT}, other\n" in out  # the matrix values
+    assert f"(m={_TEXT})" in out  # the title of the permutation
+    assert f"Running tests: {TEST0}, bad [/x]\n" in out
+    assert _TEXT in out.split(f"{TEST0} ", 1)[1]  # the skip reason
+    assert re.search(r"^bad \[/x\] +\[Not run\]", out, re.MULTILINE)
+    assert "Initialization error (2): bad [/x], bad [/x]" in out  # once per permutation
+
+
 def test_debug_output_is_unchanged(xut: XeetUnittest, xeet):
     step = gen_exec_step_desc(cmd=f"{ECHOCMD} '{_TEXT}'", name=_TEXT)
     xut.add_test(TEST0, run=[step], save=True)
@@ -224,6 +275,9 @@ def _criteria_block(out: str) -> list[str]:
     (["-z", "a,b", "-Z", "c", "-T", "d", "-g", "e", "-G", "f", "-X", "g"],
      ["Explicity excluded tests - d", "Fuzzy included tests - a, b", "Fuzzy excluded tests - c",
       "Included groups - e", "Required groups - f", "Excluded groups - g"]),
+    (["-t", "a", "-p", "1,0", "-P", "2"],
+     ["Explicity included tests - a", "Permutations indexes included: 0, 1",
+      "Permutations indexes excluded: 2"]),
 ])
 def test_run_criteria_lines(xut: XeetUnittest, xeet, args: list[str], lines: list[str]):
     xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], save=True)

@@ -40,9 +40,15 @@ def _parser(monkeypatch: pytest.MonkeyPatch) -> argparse.ArgumentParser:
     # values that are refused by their type
     (["run", "-g", ""], "tokens list cannot be empty"),
     (["run", "-t", " , "], "tokens list cannot be empty"),
+    (["run", "-p", ""], "index list cannot be empty"),
+    (["run", "-p", "1,a"], "'a' is not a valid index"),
+    (["run", "--permutations=-1"], "'-1' is not a valid index"),
+    (["run", "-P", "1,,2"], "'' is not a valid index"),
     (["run", "--display", " "], "display argument cannot be empty"),
     (["run", "--display", "header"], "'header' is missing a '+' or '-' prefix"),
     (["run", "--display=+nope"], "'nope' is not a valid choice"),
+    (["info", "--permutation=-1"], "-1 is an invalid positive int value"),
+    (["info", "-p", "x"], "argument -p/--permutation: invalid"),
     # values that are out of range
     (["run", "-r", "0"], "repeat count"),
     (["run", "--repeat=-2"], "repeat count"),
@@ -75,7 +81,9 @@ def test_bad_command_line(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captur
 
 @pytest.mark.parametrize("argv, field, expected", [
     (["run", "-g", " a , ,b "], "groups", ["a", "b"]),
+    (["run", "-p", " 2, 1,2 "], "permutations", {1, 2}),
     (["run", "--display", " +criteria, ,-header "], "display", (["criteria"], ["header"])),
+    (["info", "-p", "0"], "permutation", 0),
 ])
 def test_option_values(monkeypatch: pytest.MonkeyPatch, argv: list[str], field: str,
                        expected: object):
