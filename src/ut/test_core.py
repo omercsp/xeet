@@ -1,11 +1,13 @@
 from ut import *
 from ut.ut_dummy_defs import *
+from ut.ut_exec_defs import gen_exec_step_desc, gen_sleep_cmd
 from xeet import XeetException
 from xeet.core.result import (StepResult, TestResult, PhaseResult, TestStatus, TestPrimaryStatus,
                               TestSecondaryStatus)
 from xeet.core.test import StepsInheritType, TestModel
 from xeet.steps.dummy_step import DummyStepModel
 from xeet.core import TestsCriteria
+from timeit import default_timer as timer
 import os
 import yaml
 
@@ -602,3 +604,19 @@ def test_name_not_a_string(xut: XeetUnittest, tmp_path, name: object, in_include
     assert list(results) == ["<unnamed #1>", TEST0]
     assert results["<unnamed #1>"].status_reason == f"Test name must be a string, not {name!r}"
     assert results[TEST0].status == PASSED_TEST_STTS
+
+
+def test_thread_support(xut: XeetUnittest):
+    sleep1_desc = gen_exec_step_desc(cmd=gen_sleep_cmd(1))
+    xut.add_test(TEST0, run=[sleep1_desc])
+    xut.add_test(TEST1, run=[sleep1_desc])
+    xut.add_test(TEST2, run=[sleep1_desc], save=True)
+
+    start = timer()
+    results = xut.run_tests_list([TEST0, TEST1, TEST2], jobs=3)
+    results = list(results)
+    duration = timer() - start
+    assert duration < 3 and duration > 1
+    for res in results:
+        assert res.status.primary == TestPrimaryStatus.Passed
+        assert res.duration >= 1

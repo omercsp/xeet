@@ -2,6 +2,7 @@ from ut import pytest, XeetUnittest, TEST0, TEST1, GROUP0, GROUP1
 from xeet.args import (parse_arguments, _DISPLAY_COMPONENTS, _display_component_complete,
                        _groups_complete, _tests_complete, _token_list_complete)
 import argparse
+import os
 import sys
 
 
@@ -46,6 +47,9 @@ def _parser(monkeypatch: pytest.MonkeyPatch) -> argparse.ArgumentParser:
     (["run", "-r", "0"], "repeat count"),
     (["run", "--repeat=-2"], "repeat count"),
     (["run", "-r", "x"], "argument -r/--repeat: invalid int value"),
+    (["run", "-j", "0"], "number of jobs must be a positive integer"),
+    (["run", "--jobs=-1"], "number of jobs must be a positive integer"),
+    (["run", "-j", "x"], "argument -j/--jobs: invalid int value"),
     # options that exclude each other
     (["run", "-t", "a", "-g", "g"], "test name and groups are mutually exclusive"),
     (["run", "-t", "a", "-G", "g"], "test name and groups are mutually exclusive"),
@@ -76,6 +80,15 @@ def test_bad_command_line(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Captur
 def test_option_values(monkeypatch: pytest.MonkeyPatch, argv: list[str], field: str,
                        expected: object):
     assert getattr(_parse(monkeypatch, *argv), field) == expected
+
+
+@pytest.mark.parametrize("cpus, expected", [(6, 6), (None, 1), (0, 1)])
+def test_jobs_without_a_number(monkeypatch: pytest.MonkeyPatch, cpus: int | None, expected: int):
+    warnings: list[str] = []
+    monkeypatch.setattr(os, "cpu_count", lambda: cpus)
+    monkeypatch.setattr("xeet.args.pr_warn", warnings.append)
+    assert _parse(monkeypatch, "run", "-j").jobs == expected
+    assert bool(warnings) == (not cpus)
 
 
 @pytest.mark.parametrize("prefix, expected", [
