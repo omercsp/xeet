@@ -1,11 +1,13 @@
 from ut import *
 from ut.ut_dummy_defs import *
+from ut.ut_exec_defs import gen_exec_step_desc, gen_sleep_cmd
 from xeet import XeetException
 from xeet.core.result import (StepResult, TestResult, PhaseResult, TestStatus, TestPrimaryStatus,
                               TestSecondaryStatus)
 from xeet.core.test import StepsInheritType, TestModel
 from xeet.steps.dummy_step import DummyStepModel
 from xeet.core import TestsCriteria
+from timeit import default_timer as timer
 import os
 
 
@@ -419,3 +421,19 @@ def test_step_lists_inheritance(xut: XeetUnittest):
     assert_test_model_steps(TEST6, pre_run=[DUMMY_OK_STEP_DESC],
                             run=[DUMMY_FAILING_STEP_DESC],
                             post_run=[DUMMY_OK_STEP_DESC, DUMMY_OK_STEP_DESC])
+
+
+def test_thread_support(xut: XeetUnittest):
+    sleep1_desc = gen_exec_step_desc(cmd=gen_sleep_cmd(1))
+    xut.add_test(TEST0, run=[sleep1_desc])
+    xut.add_test(TEST1, run=[sleep1_desc])
+    xut.add_test(TEST2, run=[sleep1_desc], save=True)
+
+    start = timer()
+    results = xut.run_tests_list([TEST0, TEST1, TEST2], jobs=3)
+    results = list(results)
+    duration = timer() - start
+    assert duration < 3 and duration > 1
+    for res in results:
+        assert res.status.primary == TestPrimaryStatus.Passed
+        assert res.duration >= 1
