@@ -116,13 +116,13 @@ rejected at validation time): `XEET_CWD`, `XEET_ROOT`, `XEET_OUT_DIR`,
 
 ## Testing
 
-### Unit tests (`src/ut/`)
+### Unit tests (`ut/`)
 
-pytest-based, run via `cd src/ut && ./utxeet` (auto-activates `.venv`, runs
+pytest-based, run via `cd ut && ./utxeet` (auto-activates `.venv`, runs
 with `pytest-xdist` at `nproc/2` workers; pass args through, e.g.
 `./utxeet -x test_core.py -k test_step_details`).
 
-Infrastructure lives in `src/ut/__init__.py` and `conftest.py`:
+Infrastructure lives in `ut/__init__.py` and `conftest.py`:
 - `conftest.py`'s `xeet_dir_setup` (session-scoped, autouse) creates one
   shared temp dir per process; the `xut` fixture hands back a
   process-cached `XeetUnittest("main.yaml")`, reset before each test.
@@ -148,6 +148,12 @@ Infrastructure lives in `src/ut/__init__.py` and `conftest.py`:
   scripts with `PYTHON_CMD` (the interpreter running the tests, by path),
   and the testbed, whose inner xeet has no such path to give, with
   `python3`.
+- `test_schema.py` checks that `schemas/xeet_schema.json` is exactly what
+  `xeet dump schema -t unified` prints, and that the configurations in
+  `tests/` validate against it. A change to a model changes the schema, so
+  regenerate the file with `xeet dump schema -t unified >
+  schemas/xeet_schema.json` and commit it with the change. The generator
+  is `core/schema.py`.
 
 ### End-to-end / self-hosting tests (`tests/`)
 
@@ -180,5 +186,5 @@ the (filtered) captured output against golden files.
 ## Verification checklist before finishing a change
 
 1. `pycodestyle --max-line-length=100 <changed files>` — must be clean.
-2. `cd src/ut && ./utxeet` — unit suite must pass.
+2. `cd ut && ./utxeet` — unit suite must pass.
 3. `cd tests && ./runtests` — E2E suite must pass (run outside a venv).
