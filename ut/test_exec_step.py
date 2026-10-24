@@ -252,6 +252,24 @@ def test_output_behavior(xut: XeetUnittest):
     xut.run_compare_test(TEST6, expected)
 
 
+def test_unified_expected_stderr(xut: XeetUnittest):
+    cmd = f"{OUTPUT_CMD} --stderr E"
+    step_desc = gen_exec_step_desc(cmd=cmd, expected_stderr="E")
+    xut.add_test(TEST0, run=[step_desc], reset=True)
+
+    step_desc = gen_exec_step_desc(cmd=cmd, expected_stderr="")
+    xut.add_test(TEST1, run=[step_desc])
+
+    step_desc = gen_exec_step_desc(cmd=cmd, expected_stderr_file="stderr.txt",
+                                   output_behavior=str(_OutputBehavior.Unify))
+    xut.add_test(TEST2, run=[step_desc], save=True)
+
+    init_err_status = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
+    for test in [TEST0, TEST1, TEST2]:
+        expected = xut.gen_test_res(test, status=init_err_status)
+        assert_test_results_equal(xut.run_test(test), expected)
+
+
 def test_exec_model_inheritance(xut: XeetUnittest):
     dflt_cmd = "cmd"
     dflt_stdout = "stdout"
