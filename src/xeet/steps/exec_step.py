@@ -174,6 +174,11 @@ class ExecStep(Step):
                 raise XeetException(f"Invalid expected stderr file '{self.expected_stderr_file}'")
             self.expected_stderr_file = self.expected_stderr_file.strip()
 
+        #  Unified output has no separate stderr to compare against
+        if self.output_behavior == _OutputBehavior.Unify and \
+                (self.expected_stderr is not None or self.expected_stderr_file is not None):
+            raise XeetException("Expected stderr requires 'split' output behavior")
+
         self.timeout = self.xvars.expand(self.exec_model.timeout)
         if self.timeout is not None and not validate_types(self.timeout, [int, float]):
             raise XeetException(f"Invalid timeout value '{self.timeout}'")
@@ -409,9 +414,6 @@ class ExecStep(Step):
                 return
 
         if expected_stderr:
-            if self.output_behavior == _OutputBehavior.Unify:
-                self.warn("expected_stderr is ignored when output_behavior is 'unify'")
-                return
             res.stderr_diff = _compare_std_file("stderr", res.stderr_file, expected_stderr)
             if res.stderr_diff:
                 res.failed = True

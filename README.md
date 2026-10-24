@@ -192,8 +192,8 @@ A list of test descriptors.
 | `stderr_file` | `string` | `"stderr"` | Output capture filename for stderr (when split). |
 | `expected_stdout` | `string` | `null` | Literal string to match against stdout. |
 | `expected_stdout_file` | `string` | `null` | File path containing expected stdout. |
-| `expected_stderr` | `string` | `null` | Literal string to match against stderr. |
-| `expected_stderr_file` | `string` | `null` | File path containing expected stderr. |
+| `expected_stderr` | `string` | `null` | Literal string to match against stderr (requires `split` output). |
+| `expected_stderr_file` | `string` | `null` | File path containing expected stderr (requires `split` output). |
 | `output_filters` | `list[filter]` | `[]` | Text scrubbers applied to output before comparison. |
 
 ### 5. `resources`
