@@ -15,6 +15,7 @@ Pre-run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Output behavior:          unify
@@ -39,6 +40,7 @@ Run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Output behavior:          unify
@@ -62,6 +64,7 @@ Run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    TEST_ENV_VAR='test value'
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Output behavior:          unify
@@ -88,6 +91,7 @@ Post-run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Output behavior:          unify
