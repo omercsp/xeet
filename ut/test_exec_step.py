@@ -327,6 +327,51 @@ def test_exec_model_inheritance(xut: XeetUnittest):
     validate_model(TEST1, stdout="other_stdout", stderr="other_stderr")
 
 
+def test_env_inheritance(xut: XeetUnittest):
+    base_env = {"VAR0": "base0", "VAR1": "base1"}
+    xut.add_var("base_env", base_env, reset=True)
+    xut.add_setting("base_step", gen_exec_step_desc(env=base_env))
+    xut.add_setting("merge_step", gen_exec_step_desc(env=base_env, env_inheritance="merge"))
+    xut.add_setting("ref_step", gen_exec_step_desc(env=ref_str("base_env")))
+    xut.add_setting("child_step", gen_exec_step_desc(base="settings.base_step",
+                                                     env={"VAR2": "child2"},
+                                                     env_inheritance="merge"))
+
+    def _step(base: str, var: str, value: str, **kwargs) -> dict:
+        return gen_exec_step_desc(base=f"settings.{base}", cmd=gen_showenv_cmd(var),
+                                  expected_stdout=f"{value}\n", **kwargs)
+
+    child_env = {"VAR1": "child1"}
+    #  Default replaces the base environment
+    xut.add_test(TEST0, run=[_step("base_step", "VAR0", "", env=child_env),
+                             _step("base_step", "VAR1", "child1", env=child_env)])
+    #  Explicit merge, child values win on conflicts
+    xut.add_test(TEST1, run=[_step("base_step", "VAR0", "base0", env=child_env,
+                                   env_inheritance="merge"),
+                             _step("base_step", "VAR1", "child1", env=child_env,
+                                   env_inheritance="merge")])
+    #  Merge mode inherited from the base step
+    xut.add_test(TEST2, run=[_step("merge_step", "VAR0", "base0", env=child_env),
+                             _step("merge_step", "VAR1", "child1", env=child_env)])
+    #  Base environment given as a reference
+    xut.add_test(TEST3, run=[_step("ref_step", "VAR0", "base0", env=child_env,
+                                   env_inheritance="merge")])
+    #  Merge through a chain of base steps
+    xut.add_test(TEST4, run=[_step("child_step", "VAR0", "base0", env=child_env),
+                             _step("child_step", "VAR1", "child1", env=child_env),
+                             _step("child_step", "VAR2", "child2", env=child_env)])
+    #  Explicit replace overrides an inherited merge mode
+    xut.add_test(TEST5, run=[_step("merge_step", "VAR0", "", env=child_env,
+                                   env_inheritance="replace")], save=True)
+
+    for test in [TEST0, TEST1, TEST2, TEST3, TEST4, TEST5]:
+        steps_count = len(xut.get_test(test).main_phase.steps)
+        step_results = [ExecStepResult(rc=0, rc_ok=True, completed=True)
+                        for _ in range(steps_count)]
+        expected = gen_test_result(status=PASSED_TEST_STTS, main_results=step_results)
+        xut.run_compare_test(test, expected)
+
+
 def test_output_filter(xut: XeetUnittest):
     filters: list[dict] = [
         {"from_str": "a", "to_str": "b"},
