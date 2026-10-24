@@ -203,7 +203,7 @@ class ExecStep(Step):
 
     def _read_env_vars(self) -> dict:
         ret = {}
-        if "use_os_env" in self.exec_model.user_keys() and self.exec_model.use_os_env:
+        if "use_os_env" in self.exec_model.user_keys():
             use_os_env = self.exec_model.use_os_env
         else:
             use_os_env, _ = self.rti.config_ref("settings.exec_step.use_os_env")
