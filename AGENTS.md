@@ -213,7 +213,10 @@ inherited.
 document** (e.g. `settings.common_steps.hello`, `tests[0].run[2]`),
 resolved via `RuntimeInfo.config_ref()` -> `json_value()`.
 `StepModel.set_parent()` eagerly copies unset attributes from the parent. A
-step's `type` must match its base's type if both specify one.
+step's `type` must match its base's type if both specify one. The one
+exception to plain overriding is an exec step with `env_inheritance: merge`:
+its `env` is merged over the parent chain's at setup time
+(`ExecStep._expand_env`), since a base `env` may be a `$ref://` string.
 
 ## Variable system (`common.py:XeetVars`)
 
