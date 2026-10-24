@@ -25,6 +25,14 @@ class _OutputBehavior(str, Enum):
         return self.value
 
 
+class _EnvInheritance(str, Enum):
+    Replace = "replace"
+    Merge = "merge"
+
+    def __str__(self) -> str:
+        return self.value
+
+
 class ExecStepModel(StepModel):
     timeout: float | None = Field(None, ge=0)
     shell_path: str | None = None
@@ -33,6 +41,7 @@ class ExecStepModel(StepModel):
     output_behavior: _OutputBehavior = _OutputBehavior.Unify
     cwd: str | None = None
     env: dict[str, str] | str = Field(default_factory=dict)
+    env_inheritance: _EnvInheritance = _EnvInheritance.Replace
     env_file: str | None = None
     use_os_env: bool = False
     allowed_rc: list[int] | str = [0]
@@ -124,11 +133,7 @@ class ExecStep(Step):
             self.cwd = self.cwd.strip()
             self.notify(f"Working directory will be set to '{self.cwd}'")
 
-        self.env = self.xvars.expand(self.exec_model.env)
-        if not validate_types(self.env, dict):
-            raise XeetException(f"Invalid environment variables '{self.env}'")
-        for k, v in self.env.items():
-            self.env[k] = str(v)
+        self.env = self._expand_env(self.exec_model)
 
         self.env_file = self.xvars.expand(self.exec_model.env_file)
         if self.env_file is not None:
@@ -205,6 +210,18 @@ class ExecStep(Step):
         else:
             err_file = open(self.stderr_file, "w")
         return out_file, err_file
+
+    #  Expanded per model, as a base step's env may be a reference that only
+    #  resolves to a dictionary at setup time
+    def _expand_env(self, model: ExecStepModel) -> dict[str, str]:
+        env = self.xvars.expand(model.env)
+        if not validate_types(env, dict):
+            raise XeetException(f"Invalid environment variables '{env}'")
+        env = {k: str(v) for k, v in env.items()}
+        parent = model.parent
+        if model.env_inheritance != _EnvInheritance.Merge or not isinstance(parent, ExecStepModel):
+            return env
+        return {**self._expand_env(parent), **env}
 
     def _read_env_vars(self) -> dict:
         ret = {}
@@ -458,7 +475,7 @@ class ExecStep(Step):
 
     def _field_details_order(self) -> list[str]:
         return ["cmd", "cwd", "use_shell", "shell_path", "env_file",
-                "env", "timeout", "allowed_rc", "output_behavior", "stdout_file",
+                "env", "env_inheritance", "timeout", "allowed_rc", "output_behavior", "stdout_file",
                 "stderr_file", "expected_stdout", "expected_stdout_file",
                 "expected_stderr", "expected_stderr_file", "output_filters",
                 "stop_process_wait"]

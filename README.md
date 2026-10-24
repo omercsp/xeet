@@ -181,6 +181,7 @@ A list of test descriptors.
 | `base` | `string` | `""` | JSONPath reference to a base step (e.g. `settings.common_steps.ping_server`). |
 | `cwd` | `string` | `null` | Working directory for the process. |
 | `env` | `dict` | `{}` | Environment variables to inject into the process. |
+| `env_inheritance` | `replace \| merge` | `replace` | How `env` is combined with the base step's `env` (see [Step Inheritance](#2-step-inheritance)). |
 | `env_file` | `string` | `null` | Path to a JSON file containing environment variables. |
 | `use_os_env` | `boolean` | `false` | Pass through the host operating system's environment. |
 | `use_shell` | `boolean` | `false` | Execute command via shell (alias: `shell`). |
@@ -317,6 +318,29 @@ tests:
         timeout: 10
         env:
           PYTHONUNBUFFERED: "1"
+          ANALYSIS_MODE: "deep"
+```
+
+#### Merging Environment Variables
+
+By default, a derived step that sets `env` replaces the base step's `env` entirely. Set `env_inheritance: merge` to add to the base step's environment instead; on conflicting names, the derived step's values win. Like any other attribute, `env_inheritance` is itself inherited, so setting it on a base step makes every step derived from it merge:
+
+```yaml
+settings:
+  common_steps:
+    run_python_script:
+      type: exec
+      env:
+        PYTHONUNBUFFERED: "1"
+      env_inheritance: merge
+
+tests:
+  - name: deep_analysis
+    run:
+      # Runs with both PYTHONUNBUFFERED and ANALYSIS_MODE set
+      - base: "settings.common_steps.run_python_script"
+        cmd: "python analyze.py"
+        env:
           ANALYSIS_MODE: "deep"
 ```
 
