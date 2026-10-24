@@ -190,6 +190,10 @@
                     ],
                     "title": "Env"
                 },
+                "env_inheritance": {
+                    "$ref": "#/$defs/_EnvInheritance",
+                    "default": "replace"
+                },
                 "env_file": {
                     "anyOf": [
                         {
@@ -363,6 +367,10 @@
                         }
                     ],
                     "title": "Env"
+                },
+                "env_inheritance": {
+                    "$ref": "#/$defs/_EnvInheritance",
+                    "default": "replace"
                 },
                 "env_file": {
                     "anyOf": [
@@ -851,6 +859,14 @@
             ],
             "title": "TestModel",
             "type": "object"
+        },
+        "_EnvInheritance": {
+            "enum": [
+                "replace",
+                "merge"
+            ],
+            "title": "_EnvInheritance",
+            "type": "string"
         },
         "_OutputBehavior": {
             "enum": [
