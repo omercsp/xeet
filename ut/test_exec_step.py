@@ -168,6 +168,23 @@ def test_env(xut: XeetUnittest):
     os.remove(env_file_path)
 
 
+def test_global_os_env_setting(xut: XeetUnittest):
+    os.environ["OS_TEST_ENV"] = "os test"
+    xut.add_setting("exec_step", {"use_os_env": True}, reset=True)
+
+    step_desc = gen_exec_step_desc(cmd=f"{SHOWENV_CMD} OS_TEST_ENV",
+                                   expected_stdout="os test\n")
+    xut.add_test(TEST0, run=[step_desc])
+
+    step_desc = gen_exec_step_desc(cmd=f"{SHOWENV_CMD} OS_TEST_ENV", use_os_env=False,
+                                   expected_stdout="\n")
+    xut.add_test(TEST1, run=[step_desc], save=True)
+
+    expected = gen_test_result(status=PASSED_TEST_STTS, main_results=[GOOD_EXEC_STEP_RES])
+    for test in [TEST0, TEST1]:
+        xut.run_compare_test(test, expected)
+
+
 def test_shell_usage(xut: XeetUnittest):
     if in_windows():
         return
