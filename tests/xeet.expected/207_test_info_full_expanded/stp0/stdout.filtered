@@ -12,6 +12,7 @@ Pre-run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Not run return codes:     <empty>
@@ -35,6 +36,7 @@ Run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Not run return codes:     <empty>
@@ -57,6 +59,7 @@ Run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    TEST_ENV_VAR='test value'
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Not run return codes:     <empty>
@@ -80,6 +83,7 @@ Post-run steps:
        Shell path:               None
        Env file:                 None
        Environment variables:    <empty>
+       Env inheritance:          replace
        Timeout:                  None
        Allowed return codes:     0
        Not run return codes:     <empty>
