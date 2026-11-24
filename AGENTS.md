@@ -157,6 +157,9 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
   scripts with `PYTHON_CMD` (the interpreter running the tests, by path),
   and the testbed, whose inner xeet has no such path to give, with
   `python3`.
+- `test_run_control.py` shows how to test aborts deterministically: dummy
+  steps plus an `EventReporter` hook that calls `driver._stop_runners()`
+  (the SIGINT handler), with no real signals or sleeps.
 - `test_schema.py` checks that `schemas/xeet_schema.json` is exactly what
   `xeet dump schema -t unified` prints, and that the configurations in
   `tests/` validate against it. A change to a model changes the schema, so
