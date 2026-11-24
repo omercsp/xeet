@@ -67,6 +67,10 @@ Run control (`core/driver.py`):
   test, matrix permutation or iteration is started. Only the first
   interrupt requests the abort. Anything else that must end a run early
   should request the same abort (with a reason), not add another flag.
+- `_XeetDriver.run` always restores the previous SIGINT handler and fires
+  `on_run_end` once, also when a runner raised. The error propagates
+  afterwards; a reporter failing in `on_run_end` is only logged then, so it
+  can't hide that error.
 
 ## Domain model — two inheritance systems (don't conflate them)
 
