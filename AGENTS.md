@@ -59,6 +59,15 @@ Phase semantics (`core/test.py`, `Test._exec_phase`):
 Exit code contract (`cli.py:run_tests`): `0` ok, `+1` if any test failed,
 `+2` if any test didn't run => `3` means both happened.
 
+Run control (`core/driver.py`):
+- One `_RunAbort` per run (an event plus the reason of the first request),
+  shared by `_XeetDriver`, `_TestsPool` and the `_TestRunner` threads. The
+  SIGINT handler (`_XeetDriver._stop_runners`) sets it, wakes runners
+  waiting for resources and stops the tests in progress. Once set, no new
+  test, matrix permutation or iteration is started. Only the first
+  interrupt requests the abort. Anything else that must end a run early
+  should request the same abort (with a reason), not add another flag.
+
 ## Domain model — two inheritance systems (don't conflate them)
 
 **Test inheritance** — `TestModel.base` names another *test*. Resolved in

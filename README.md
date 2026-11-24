@@ -543,6 +543,10 @@ xeet run --debug                     # Live real-time process tailing and event 
 xeet run -O /path/to/artifacts
 ```
 
+### Interrupting a Run
+
+- The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
+
 ### Inspecting Suites & Tests
 
 ```bash
