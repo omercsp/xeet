@@ -2,6 +2,7 @@ from ut import project_root
 from xeet.core.api import fetch_schema, _XeetFullModel
 from xeet.core.conf import XeetConfModel
 from xeet.core.test import TestModel
+from xeet.core.fixture import FixtureModel
 from xeet.steps import xstep_classes
 from pydantic import AliasChoices
 import glob
@@ -14,7 +15,7 @@ import yaml
 _SCHEMA_PATH = os.path.join(project_root(), "schemas", "xeet_schema.json")
 _ROOTS = {"config": XeetConfModel, "test": TestModel, "unified": _XeetFullModel}
 _STEP_MODELS = {t: c.model_class() for t, c in xstep_classes().items() if t != "dummy"}
-_MODELS = [XeetConfModel, _XeetFullModel, TestModel, *_STEP_MODELS.values()]
+_MODELS = [XeetConfModel, _XeetFullModel, TestModel, *_STEP_MODELS.values(), FixtureModel]
 
 
 def _names(name, field) -> list[str]:
@@ -70,6 +71,16 @@ def test_steps_are_in_the_schema():
     common = schema["properties"]["settings"]["properties"]["common_steps"]
     assert {i["$ref"] for i in common["additionalProperties"]["anyOf"]} == refs
 
+
+def test_fixtures_are_in_the_schema():
+    schema = fetch_schema("unified")
+    defs = schema["$defs"]
+    refs = {"#/$defs/" + m.__name__ for m in _STEP_MODELS.values()}
+    for key in ("setup", "teardown"):
+        items = defs["FixtureModel"]["properties"][key]["items"]
+        assert {i["$ref"] for i in items["anyOf"]} == refs
+    fixtures = schema["properties"]["settings"]["properties"]["fixtures"]
+    assert fixtures["additionalProperties"] == {"$ref": "#/$defs/FixtureModel"}
 
 
 def test_schema_validates_the_configurations_of_the_repo():
