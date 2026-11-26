@@ -60,6 +60,12 @@
                             }
                         ]
                     }
+                },
+                "fixtures": {
+                    "type": "object",
+                    "additionalProperties": {
+                        "$ref": "#/$defs/FixtureModel"
+                    }
                 }
             }
         },
@@ -301,6 +307,41 @@
             "title": "ExecStepModel",
             "type": "object"
         },
+        "FixtureModel": {
+            "additionalProperties": false,
+            "properties": {
+                "short_desc": {
+                    "default": "",
+                    "maxLength": 75,
+                    "title": "Short Desc",
+                    "type": "string"
+                },
+                "setup": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    },
+                    "title": "Setup",
+                    "type": "array"
+                },
+                "teardown": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "$ref": "#/$defs/ExecStepModel"
+                            }
+                        ]
+                    },
+                    "title": "Teardown",
+                    "type": "array"
+                }
+            },
+            "title": "FixtureModel",
+            "type": "object"
+        },
         "ResourceModel": {
             "properties": {
                 "value": {
@@ -480,6 +521,15 @@
                         "$ref": "#/$defs/_ResouceRequiremnt"
                     },
                     "title": "Resources",
+                    "type": "array"
+                },
+                "fixtures": {
+                    "items": {
+                        "minLength": 1,
+                        "pattern": "^[a-zA-Z_][a-zA-Z0-9_]*$",
+                        "type": "string"
+                    },
+                    "title": "Fixtures",
                     "type": "array"
                 },
                 "inherit_variables": {
