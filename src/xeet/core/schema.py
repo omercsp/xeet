@@ -2,6 +2,7 @@
 #  editors. The models are the ones that validate a configuration.
 from .conf import XeetConfModel
 from .test import TestModel
+from .fixture import FixtureModel, FIXTURES_SETTINGS_KEY
 from xeet.steps import xstep_classes
 from pydantic import AliasChoices, BaseModel
 from pydantic.fields import FieldInfo
@@ -13,7 +14,7 @@ import copy
 #  Step types that exist for the unit tests, and aren't part of the schema
 _HIDDEN_STEP_TYPES = {"dummy"}
 #  The fields that hold lists of steps
-_STEP_LISTS = {TestModel: ("pre_run", "run", "post_run")}
+_STEP_LISTS = {TestModel: ("pre_run", "run", "post_run"), FixtureModel: ("setup", "teardown")}
 #  The entry of the settings that, by convention, holds steps
 _COMMON_STEPS_KEY = "common_steps"
 _DEFS_PREFIX = "#/$defs/"
@@ -71,6 +72,8 @@ def _describe_settings(schema: dict[str, Any], any_step: dict[str, Any]) -> None
         return
     props = settings.setdefault("properties", {})
     props[_COMMON_STEPS_KEY] = {"type": "object", "additionalProperties": copy.deepcopy(any_step)}
+    fixture = {"$ref": _DEFS_PREFIX + FixtureModel.__name__}
+    props[FIXTURES_SETTINGS_KEY] = {"type": "object", "additionalProperties": fixture}
 
 
 #  Removes the definitions nothing refers to
@@ -96,9 +99,9 @@ def _prune_defs(schema: dict[str, Any]) -> None:
 
 def gen_schema(root: type[BaseModel]) -> dict[str, Any]:
     steps = [c.model_class() for t, c in xstep_classes().items() if t not in _HIDDEN_STEP_TYPES]
-    models = {m.__name__: m for m in (root, XeetConfModel, TestModel, *steps)}
+    models = {m.__name__: m for m in (root, XeetConfModel, TestModel, *steps, FixtureModel)}
     #  A configuration is validated as the input of a model, so the schema is of that mode
-    _, out = models_json_schema([(m, "validation") for m in (root, *steps)],
+    _, out = models_json_schema([(m, "validation") for m in (root, *steps, FixtureModel)],
                                 ref_template=_DEFS_PREFIX + "{model}")
     defs: dict[str, dict] = out["$defs"]
     schema = defs.pop(root.__name__)
