@@ -2,7 +2,7 @@ from ut import *
 from ut.ut_dummy_defs import *
 from ut.ut_exec_defs import gen_exec_step_desc, gen_sleep_cmd
 from xeet import XeetException
-from xeet.cli import show_test_info
+from xeet.cli import show_test_info, _console_width
 from xeet.core.result import (StepResult, TestResult, PhaseResult, TestStatus, TestPrimaryStatus,
                               TestSecondaryStatus)
 from xeet.core.test import StepsInheritType, TestModel
@@ -10,6 +10,7 @@ from xeet.steps.dummy_step import DummyStepModel
 from xeet.core import TestsCriteria
 from timeit import default_timer as timer
 import os
+import sys
 import yaml
 
 
@@ -700,3 +701,23 @@ def test_inherited_variable_and_matrix_clash(xut: XeetUnittest, base: dict, chil
     xut.add_test(TEST0, abstract=True, **base)
     xut.add_test(TEST1, base=TEST0, run=[DUMMY_OK_STEP_DESC], save=True, **child)
     assert "used for both variables and matrix" in xut.get_test(TEST1).error
+
+
+def test_info_wrap_width(monkeypatch):
+    class _FakeStdout:
+        def __init__(self, tty: bool):
+            self.tty = tty
+
+        def isatty(self) -> bool:
+            return self.tty
+
+    monkeypatch.setattr("xeet.cli.shutil.get_terminal_size", lambda: os.terminal_size((100, 24)))
+
+    # Wrapping is done only on a terminal, and only if not disabled
+    monkeypatch.setattr(sys, "stdout", _FakeStdout(True))
+    assert _console_width(no_wrap=False) == 98
+    assert _console_width(no_wrap=True) == sys.maxsize
+
+    monkeypatch.setattr(sys, "stdout", _FakeStdout(False))
+    assert _console_width(no_wrap=False) == sys.maxsize
+    assert _console_width(no_wrap=True) == sys.maxsize
