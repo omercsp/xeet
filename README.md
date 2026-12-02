@@ -116,7 +116,7 @@ variables:
     port: 5432
 ```
 
-- **Environment variables**: Access system environment via `{$ENV_VAR_NAME}`.
+- **Environment variables**: Access system environment via `{$ENV_VAR_NAME}`, which is an empty string if the variable isn't set. A *required* variable, `{$ENV_VAR_NAME:r}`, must be set and not empty: a test that uses it, directly or through another variable, doesn't run (initialization error, exit code `2`) if it isn't, and the error names the variable. Tests that don't use it are not affected.
 - **Escaping**: Use `\{` to escape literal braces.
 - **Built-in System Variables**:
   - `{XEET_CWD}` — Current working directory at launch.

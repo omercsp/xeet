@@ -129,7 +129,8 @@ step's `type` must match its base's type if both specify one.
 Two syntaxes, resolved through a scoped parent chain (`RuntimeInfo.xvars`
 -> `Test.xvars` -> per-step `XeetVars`):
 - `{name}` — string interpolation, recursive, `\{` escapes a literal
-  brace, `{$ENV}` reads an OS environment variable
+  brace, `{$ENV}` reads an OS environment variable (empty if unset;
+  `{$ENV:r}` raises unless it is set and not empty)
 - `$ref://name.path` — whole-value reference (preserves dict/list types,
   unlike `{}` which always stringifies)
 
