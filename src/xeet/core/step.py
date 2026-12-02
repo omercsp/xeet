@@ -118,7 +118,7 @@ class Step:
     #  step as incomplete, instead of killing the runner thread.
     @time_result
     def run(self) -> StepResult:
-        res = self.result_class()(step=self)
+        res = self.result_class()(step=self, output_dir=self.output_dir)
         #  The owner may have been stopped before the step started, even before its steps were
         #  built, in which case the step itself was never asked to stop. The check and marking
         #  the step as running are atomic with stop(), so a step is either refused or stopped.
