@@ -4,7 +4,9 @@ from xeet.core.api import XeetRunSettings
 from xeet.core import TestsCriteria
 from xeet.core.driver import _RunAbort, _TestsPool, _TestRunner
 from xeet.core.events import EventReporter
-from xeet.core.result import MtrxResult, RunResult, TestResult
+from xeet.core.result import MtrxResult, RunResult, TestResult, TestPrimaryStatus, \
+    TestSecondaryStatus
+from xeet.core.step import Step
 from xeet.core.test import Test
 from xeet import XeetException
 from threading import Event, Thread
@@ -257,3 +259,61 @@ def test_sigint_handler_restored(xut: XeetUnittest):
         assert signal.getsignal(signal.SIGINT) is _handler
     finally:
         signal.signal(signal.SIGINT, orig_handler)
+
+
+class _StepStopReporter(EventReporter):
+    def __init__(self, stop_func: Callable, phase_name: str) -> None:
+        super().__init__()
+        self.stop_func = stop_func
+        self.phase_name = phase_name
+
+    def on_step_start(self, step: Step) -> None:
+        if step.phase.name == self.phase_name:
+            self.stop_func()
+
+
+def _add_stoppable_test(xut: XeetUnittest, **kwargs) -> None:
+    xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC, DUMMY_OK_STEP_DESC],
+                 post_run=[DUMMY_OK_STEP_DESC], save=True, **kwargs)
+
+
+def _check_stopped_test(res: TestResult) -> None:
+    assert res.status.primary == TestPrimaryStatus.NotRun
+    assert res.status.secondary == TestSecondaryStatus.Stopped
+    assert not res.main_res.completed
+    assert len(res.main_res.steps_results) == 1  # The test doesn't go on after a stopped step
+
+    #  A stop doesn't apply to the post phase, as it is a cleanup
+    assert len(res.post_run_res.steps_results) == 1
+    assert res.post_run_res.completed
+    assert not res.post_run_res.failed
+
+
+def test_stop_before_steps_built(xut: XeetUnittest):
+    _add_stoppable_test(xut)
+    reporter = _reporter(xut)
+    reporter.on_start[TEST0] = xut.driver()._stop_runners
+
+    #  The test is stopped after it was handed out, and before its steps were built
+    run_res = xut.driver().run(XeetRunSettings())
+    _check_stopped_test(_results(run_res)[TEST0])
+
+
+def test_stop_before_step(xut: XeetUnittest):
+    _add_stoppable_test(xut)
+    xut.driver().rti.add_run_reporter(_StepStopReporter(xut.driver()._stop_runners, "main"))
+
+    run_res = xut.driver().run(XeetRunSettings())
+    _check_stopped_test(_results(run_res)[TEST0])
+
+
+def test_stop_before_pre_step(xut: XeetUnittest):
+    _add_stoppable_test(xut, pre_run=[DUMMY_OK_STEP_DESC])
+    xut.driver().rti.add_run_reporter(_StepStopReporter(xut.driver()._stop_runners, "pre"))
+
+    res = _results(xut.driver().run(XeetRunSettings()))[TEST0]
+    assert res.status.primary == TestPrimaryStatus.NotRun
+    assert res.status.secondary == TestSecondaryStatus.Stopped
+    assert not res.main_res.steps_results
+    assert len(res.post_run_res.steps_results) == 1
+    assert res.post_run_res.completed
