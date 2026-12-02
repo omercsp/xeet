@@ -346,10 +346,13 @@ def test_fixtures_interrupt_during_setup(xut: XeetUnittest):
     assert f0_res.setup_status == TestPrimaryStatus.NotRun
     assert not f0_res.setup_res.steps_results
     assert _fixture_res(run_res, F1).skip_reason == "Run aborted"
-    assert _mtrx_res(run_res).results == {}
+    #  The tests that didn't run are reported as aborted
+    for iteration in (0, 1):
+        results = _mtrx_res(run_res, iteration).results
+        assert list(results.keys()) == [TEST0]
+        assert results[TEST0].status.secondary == TestSecondaryStatus.Aborted
     #  The interrupted fixture is torn down, and the run stops
     assert recorder.names(_TEARDOWN) == [F0]
-    assert run_res.iter_results[1].mtrx_results == []
 
 
 def test_fixtures_interrupt_during_teardown(xut: XeetUnittest):
