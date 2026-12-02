@@ -19,11 +19,13 @@ from typing import Callable
 from random import shuffle
 import logging
 import os
+import traceback
 
 
 _INIT_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
 _FIXTURE_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.FixtureErr)
 _ABORTED_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted)
+_TEST_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.TestErr)
 
 
 #  A run wide abort request, shared by the driver, the tests pool and the runners. The first
@@ -168,6 +170,12 @@ class _TestRunner(Thread):
                 self.error = e
                 #  _TestRunner.stop_all()
                 break
+            except Exception as e:
+                #  A bug, e.g. in a step plugin. Don't let it kill the runner and lose the test.
+                reason = f"Unexpected error - {type(e).__name__}: {e}"
+                self.info(f"Error occurred during test '{self.test.name}': {reason}")
+                log_error(f"Test '{self.test.name}' - {reason}\n{traceback.format_exc()}", pr=None)
+                test_res = TestResult(test=self.test, status=_TEST_ERR_STTS, status_reason=reason)
             finally:
                 self.pool.release_test(self.test)
 

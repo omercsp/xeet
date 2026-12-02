@@ -141,9 +141,11 @@ variables are unavailable to them by construction.
   override `model_class()`, `result_class()`, `setup()`, `_run()`, and the
   details-reporting hooks (`_details_keys`, `_field_details_order`,
   `_detail_value`, `_printable_field_name`); register the pair in
-  `steps/__init__.py:_XSTEP_CLASSES`. `Step.run()` itself refuses to start
-  after a stop request; a step that runs something long overrides `_stop()`
-  to interrupt it (`ExecStep` terminates its process, and kills it after
+  `steps/__init__.py:_XSTEP_CLASSES`. Step code can't be trusted: an
+  unexpected exception from `_run` ends the step as incomplete instead of
+  killing the runner thread. `Step.run()` itself refuses to start after a
+  stop request; a step that runs something long overrides `_stop()` to
+  interrupt it (`ExecStep` terminates its process, and kills it after
   `stop_process_wait`).
 - **New reporter**: subclass `EventReporter` (`core/events.py`); append an
   instance to `XeetSettings.reporters` before driving a run.

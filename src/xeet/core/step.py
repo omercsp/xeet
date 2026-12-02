@@ -5,6 +5,7 @@ from xeet.common import XeetVars, XeetException, yes_no_str, platform_path
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, Protocol, TYPE_CHECKING
 from threading import Lock
+import traceback
 import os
 
 if TYPE_CHECKING:
@@ -110,6 +111,8 @@ class Step:
     def output(self, *args, **kwargs) -> None:
         self.rti.notifier.on_step_output(self, *args, **kwargs)
 
+    #  The step's code may be a plugin, which xeet can't trust: an unexpected exception ends the
+    #  step as incomplete, instead of killing the runner thread.
     @time_result
     def run(self) -> StepResult:
         res = self.result_class()(step=self)
@@ -118,8 +121,13 @@ class Step:
         if self.stop_requested or (self.phase.stoppable and self.owner.stop_requested):
             res.errmsg = "Stop requested before starting the step"
             return res
-        os.makedirs(self.output_dir, exist_ok=True)
-        res.completed = self._run(res)
+        try:
+            os.makedirs(self.output_dir, exist_ok=True)
+            res.completed = self._run(res)
+        except Exception as e:
+            res.completed = False
+            res.errmsg = f"Unexpected error - {type(e).__name__}: {e}"
+            self.error(f"{res.errmsg}\n{traceback.format_exc()}")
         return res
 
     def print_name(self) -> str:
