@@ -70,6 +70,13 @@ Phase semantics (`core/test.py`, `Test._exec_phase`):
 - `post` (output dir `pst0`, **not** stop-on-error) — failure only sets
   `post_run_status` plus a warning, it does not fail the test
 
+A stop request (`Test.stop()`, e.g. Ctrl-C) applies to `pre` and `main`
+only: their steps are stopped and the test ends `NotRun/Stopped`. `post`
+(`Phase.stoppable` is false) still runs, as it is a cleanup. `Step.run()`
+refuses to start a step of a stoppable phase once its owner was stopped,
+so every step type honors a stop, even one that arrived before the steps
+were built.
+
 Exit code contract (`cli.py:run_tests`): `0` ok, `+1` if any test failed,
 `+2` if any test didn't run => `3` means both happened.
 
@@ -127,7 +134,10 @@ variables are unavailable to them by construction.
   override `model_class()`, `result_class()`, `setup()`, `_run()`, and the
   details-reporting hooks (`_details_keys`, `_field_details_order`,
   `_detail_value`, `_printable_field_name`); register the pair in
-  `steps/__init__.py:_XSTEP_CLASSES`.
+  `steps/__init__.py:_XSTEP_CLASSES`. `Step.run()` itself refuses to start
+  after a stop request; a step that runs something long overrides `_stop()`
+  to interrupt it (`ExecStep` terminates its process, and kills it after
+  `stop_process_wait`).
 - **New reporter**: subclass `EventReporter` (`core/events.py`); append an
   instance to `XeetSettings.reporters` before driving a run.
 - Only `exec` and `dummy` steps exist today. `dummy` has no side effects

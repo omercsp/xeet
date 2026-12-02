@@ -113,6 +113,11 @@ class Step:
     @time_result
     def run(self) -> StepResult:
         res = self.result_class()(step=self)
+        #  The owner may have been stopped before the step started, even before its steps were
+        #  built, in which case the step itself was never asked to stop.
+        if self.stop_requested or (self.phase.stoppable and self.owner.stop_requested):
+            res.errmsg = "Stop requested before starting the step"
+            return res
         os.makedirs(self.output_dir, exist_ok=True)
         res.completed = self._run(res)
         return res

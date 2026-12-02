@@ -197,6 +197,8 @@ class Phase:
     steps: list[Step] = field(default_factory=list)
     on_fail_status: TestPrimaryStatus = TestPrimaryStatus.Undefined
     on_run_err_status: TestPrimaryStatus = TestPrimaryStatus.Undefined
+    #  Whether a stop request of the owner applies to the phase's steps
+    stoppable: bool = True
 
     def stop(self):
         for step in self.steps:
@@ -212,7 +214,8 @@ class Test:
         self.name: str = model.name
         self.pre_phase = Phase(name="pre", owner=self, short_name="pre", stop_on_err=True)
         self.main_phase = Phase(name="main", owner=self, short_name="stp", stop_on_err=True)
-        self.post_phase = Phase(name="post", owner=self, short_name="pst", stop_on_err=False)
+        self.post_phase = Phase(name="post", owner=self, short_name="pst", stop_on_err=False,
+                                stoppable=False)
         self.index = index
         self.obtained_resources: list[Resource] = []
         self.obtained_vars: list[str] = []
@@ -520,11 +523,12 @@ class Test:
             if phase.stop_on_err and (step_res.failed or not step_res.completed):
                 break
 
+    #  A stop applies to the pre and main phases only. The post phase is a cleanup, and must run
+    #  even if the test was stopped.
     def stop(self) -> None:
         self.stop_requested = True
         self.pre_phase.stop()
         self.main_phase.stop()
-        self.post_phase.stop()
 
     def notify(self, *args, **kwargs) -> None:
         self.rti.notifier.on_test_message(self, *args, **kwargs)
