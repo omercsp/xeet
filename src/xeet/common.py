@@ -252,7 +252,8 @@ def validate_str(v: str, min_len: int = -1, max_len: int = -1, strip: bool = Fal
 
 #  Read the last n lines of a text file. Allows at most max_bytes to be read.
 #  this isn't very efficient for large files if max_bytes value is big, but
-#  it's intended for small text content.
+#  it's intended for small text content. Output that isn't valid text, as well as a
+#  character cut in the middle by max_bytes, are decoded with replacement characters.
 def text_file_tail(file_path: str, n_lines: int = 30, max_bytes=4096) -> str:
     if n_lines <= 0 or max_bytes <= 0:
         raise ValueError("Invalid n_lines or max_bytes")
@@ -274,8 +275,8 @@ def text_file_tail(file_path: str, n_lines: int = 30, max_bytes=4096) -> str:
     for _ in range(n_lines):
         pos = content.rfind(new_line, 0, pos)
         if pos == -1:  # Less than n_lines, return everything
-            return content.decode('utf-8')
-    return content[pos + new_line_len:].decode('utf-8')
+            return content.decode('utf-8', errors='replace')
+    return content[pos + new_line_len:].decode('utf-8', errors='replace')
 
 
 def pydantic_errmsg(ve: ValidationError) -> str:

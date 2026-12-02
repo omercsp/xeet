@@ -66,6 +66,19 @@ def test_text_file_tail(temp_file_with_content):
         text_file_tail(file_path, -1)
 
 
+def test_text_file_tail_invalid_text(tmp_path):
+    file_path = str(tmp_path / "output")
+    #  Not text at all
+    with open(file_path, "wb") as f:
+        f.write(b"line00\nbad \xff\xfe bytes\nline02")
+    assert text_file_tail(file_path, 2) == "bad \ufffd\ufffd bytes\nline02"
+
+    #  Valid text, with a multibyte character cut in the middle by max_bytes
+    with open(file_path, "wb") as f:
+        f.write("\u00e9\u00e9\u00e9".encode("utf-8"))
+    assert text_file_tail(file_path, 1, 5) == "\ufffd\u00e9\u00e9"
+
+
 def test_xeet_vars_simple():
     xvars = XeetVars({"var1": "value1", "var2": 5})
     assert xvars.expand(ref_str("var1")) == "value1"
