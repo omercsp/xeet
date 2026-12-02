@@ -168,6 +168,7 @@ class TestResult(MeasuredResult):
         elif self.status.primary == TestPrimaryStatus.Skipped or \
                 self.status.secondary == TestSecondaryStatus.InitErr or \
                 self.status.secondary == TestSecondaryStatus.FixtureErr or \
+                self.status.secondary == TestSecondaryStatus.TestErr or \
                 self.status.secondary == TestSecondaryStatus.Aborted:
             ret = self.status_reason
         elif self.status.primary == TestPrimaryStatus.Failed or \
