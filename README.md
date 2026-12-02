@@ -609,6 +609,7 @@ xeet run -O /path/to/artifacts
 
 - The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
 - A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. Nothing interrupts a `post_run` step, so setting a `timeout` on them is recommended.
+- Tests that were never started are reported as `Not run` / `Aborted`, in the current matrix permutation and in the permutations and iterations that weren't started. The summary lists them, and a notice says the run was aborted. They count as tests that didn't run in the exit code (see [Exit Codes](#exit-codes)).
 
 ### Inspecting Suites & Tests
 
@@ -652,7 +653,7 @@ xeet dump config -p "settings.common_steps"
 
 - `0` — All selected tests ran and passed.
 - `1` — One or more tests failed.
-- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command or a failed fixture setup).
+- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
 
 ---

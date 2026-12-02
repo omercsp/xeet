@@ -23,6 +23,7 @@ import os
 
 _INIT_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
 _FIXTURE_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.FixtureErr)
+_ABORTED_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted)
 
 
 #  A run wide abort request, shared by the driver, the tests pool and the runners. The first
@@ -293,6 +294,8 @@ class _XeetDriver:
             completed = True
         finally:
             signal(SIGINT, prev_handler)
+            if self.abort.is_set():
+                self._add_aborted_results(run_res, tests, run_settings.criteria)
             run_res.set_end_time()
             try:
                 self.rti.notifier.on_run_end()
@@ -302,6 +305,34 @@ class _XeetDriver:
                     raise
                 log_error(f"error ending run - {e}")
         return run_res
+
+    #  An aborted run leaves tests that never started, in the current matrix permutation and in
+    #  the ones that weren't started. Report them as not run, so the results account for every
+    #  selected test.
+    def _add_aborted_results(self, run_res: RunResult, tests: list[Test], criteria: TestsCriteria
+                             ) -> None:
+        reason = self.abort.reason
+        run_res.abort_reason = reason
+        prmttns = [(i, p) for i, p in enumerate(self.matrix.permutations())
+                   if self._prmttn_selected(i, criteria)]
+        for iter_res in run_res.iter_results:
+            started = {mtrx_res.mpi: mtrx_res for mtrx_res in iter_res.mtrx_results}
+            for mtrx_i, prmttn in prmttns:
+                mtrx_res = started.get(mtrx_i)
+                if mtrx_res is None:
+                    mtrx_res = iter_res.add_mtrx_res(prmttn, mtrx_i)
+                for test in tests:
+                    if test.name in mtrx_res.results:
+                        continue
+                    mtrx_res.add_test_result(
+                        test.name, TestResult(test=test, status=_ABORTED_STTS,
+                                              status_reason=reason))
+
+    @staticmethod
+    def _prmttn_selected(index: int, criteria: TestsCriteria) -> bool:
+        if criteria.prmttn_idxs_inc and index not in criteria.prmttn_idxs_inc:
+            return False
+        return not (criteria.prmttn_idxs_exc and index in criteria.prmttn_idxs_exc)
 
     #  Returns a tuple of (is a permutation, parent test, permutation index)
     def _prmttn_info(self, name: str) -> tuple[bool, str, int]:
@@ -436,10 +467,7 @@ class _XeetDriver:
         for mtrx_i, mtrx_prmmtn in enumerate(self.matrix.permutations()):
             if self.abort.is_set():
                 break
-            if (run_settings.criteria.prmttn_idxs_inc and mtrx_i not in
-                run_settings.criteria.prmttn_idxs_inc) or \
-                (run_settings.criteria.prmttn_idxs_exc and mtrx_i in
-                 run_settings.criteria.prmttn_idxs_exc):
+            if not self._prmttn_selected(mtrx_i, run_settings.criteria):
                 continue
             self.pool.reset(run_settings.randomize)
             self.rti.set_matrix_prmttn(mtrx_i, mtrx_prmmtn)

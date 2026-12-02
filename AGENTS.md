@@ -78,7 +78,8 @@ so every step type honors a stop, even one that arrived before the steps
 were built.
 
 Exit code contract (`cli.py:run_tests`): `0` ok, `+1` if any test failed,
-`+2` if any test didn't run => `3` means both happened.
+`+2` if any test didn't run (an aborted run reports the tests it never
+started as `NotRun/Aborted`) => `3` means both happened.
 
 Run control (`core/driver.py`):
 - One `_RunAbort` per run (an event plus the reason of the first request),
@@ -92,6 +93,12 @@ Run control (`core/driver.py`):
   `on_run_end` once, also when a runner raised. The error propagates
   afterwards; a reporter failing in `on_run_end` is only logged then, so it
   can't hide that error.
+- Selected tests that never started in an aborted run (in the current
+  permutation, and in permutations and iterations not started, honoring
+  `-p/-P`) are added to the results by `_add_aborted_results` as
+  `NotRun/Aborted`, with the abort reason as their status reason. They
+  exist in the result tree only, with no per-test events.
+  `RunResult.abort_reason` is set, and the console summary shows a notice.
 
 ## Domain model — two inheritance systems (don't conflate them)
 
