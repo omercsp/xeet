@@ -163,9 +163,17 @@ class Step:
     def stop(self, hard_stop: bool = False) -> None:
         with self.step_run_lock:
             self.stop_requested = True
+            was_running = self.is_running
             try:
                 self._stop(hard_stop)
             except Exception as e:
+                #  A step that ended while it was being stopped may well fail to stop, as whatever
+                #  it ran is gone. That's no error. A step that wasn't running to begin with,
+                #  though, must not fail to be stopped.
+                if was_running and not self.is_running:
+                    self.notify(f"Ignoring a failure to stop a step that has just ended - "
+                                f"{type(e).__name__}: {e}")
+                    return
                 if not hard_stop:
                     self.soft_stop_failed = True
                 self.error(f"Error {'forcing' if hard_stop else 'requesting'} stop - "
