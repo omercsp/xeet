@@ -8,7 +8,6 @@ from enum import Enum
 from io import TextIOWrapper
 from dataclasses import dataclass
 from typing import Any
-import time
 import shlex
 import os
 import subprocess
@@ -421,27 +420,21 @@ class ExecStep(Step):
                 return
         self.notify("output is verified")
 
-    _STOP_WAIT_INTERVAL = 0.1
+    @property
+    def stop_grace(self) -> float:
+        return self.exec_model.stop_process_wait
 
-    def _stop(self) -> None:
-        if self.p and self.p.poll() is None:
-            self.notify(f"Stopping process... {self.p.pid}")
-            self.p.terminate()
-
-            time_waited = 0
-
-            # Poll every interval until process is terminated
-            while time_waited <= self.exec_model.stop_process_wait:
-                if self.p.poll() is not None:  # Process exited
-                    return
-                time.sleep(self._STOP_WAIT_INTERVAL)
-                time_waited += self._STOP_WAIT_INTERVAL
-
-            if self.p.poll() is not None:  # Process exited
-                return
-            # If still running after timeout, force kill
-            self.notify("Process termination timeout, forcing kill...")
-            self.p.kill()
+    #  Terminates the process on a soft stop, and kills it on a hard one
+    def _stop(self, hard_stop: bool) -> None:
+        p = self.p
+        if p is None or p.poll() is not None:
+            return
+        if hard_stop:
+            self.notify(f"Process {p.pid} didn't stop, killing it")
+            p.kill()
+            return
+        self.notify(f"Stopping process... {p.pid}")
+        p.terminate()
 
     #  Internal knob controlling debug output spacing, not a test setting
     _HIDDEN_KEYS = {"debug_new_line"}

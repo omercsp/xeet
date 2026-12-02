@@ -204,6 +204,9 @@ class Phase:
         for step in self.steps:
             step.stop()
 
+    def running_steps(self) -> list[Step]:
+        return [step for step in self.steps if step.is_running]
+
 
 class Test:
     __test__ = False
@@ -529,6 +532,9 @@ class Test:
         self.stop_requested = True
         self.pre_phase.stop()
         self.main_phase.stop()
+
+    def running_steps(self) -> list[Step]:
+        return self.pre_phase.running_steps() + self.main_phase.running_steps()
 
     def notify(self, *args, **kwargs) -> None:
         self.rti.notifier.on_test_message(self, *args, **kwargs)

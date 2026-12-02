@@ -5,6 +5,7 @@ from .conf import xeet_conf
 from .event_logger import EventLogger
 from .test import TestModel, Test
 from .fixture import Fixture, FIXTURES_SETTINGS_KEY
+from .stopper import StopSequence, StopTarget
 from .matrix import Matrix
 from xeet.log import logging_enabled
 from xeet.common import pydantic_errmsg
@@ -182,11 +183,6 @@ class _TestRunner(Thread):
             self.mtrx_res.add_test_result(self.test.name, test_res)
             self.notifier.on_test_end(test_res)
 
-    def stop(self) -> None:
-        if self.test:
-            self.info("stopping test")
-            self.test.stop()
-
     def _run_test(self) -> TestResult:
         assert self.test is not None
         self.test.build_steps()
@@ -229,6 +225,7 @@ class _XeetDriver:
         self.pool: _TestsPool = None  # type: ignore
         self.abort: _RunAbort = None  # type: ignore
         self.runners: list[_TestRunner] = []
+        self.stoppers: list[Thread] = []  # Threads waiting for stopped steps to end
 
         self.fixtures: dict[str, Fixture] = {}  # Fixtures built so far, by name
         self.run_fixtures: list[Fixture] = []  # Fixtures required by the run, in setup order
@@ -289,6 +286,7 @@ class _XeetDriver:
         self.pool = _TestsPool(tests, run_settings.jobs, self.abort)
         self.threads = run_settings.jobs
         self.runners: list[_TestRunner] = []
+        self.stoppers = []
         run_res.set_start_time()
         self.rti.notifier.on_run_start(run_res, tests, self.matrix, self.threads,
                                        [f.name for f in self.run_fixtures])
@@ -301,6 +299,9 @@ class _XeetDriver:
                 self._run_iter(run_res.iter_results[iter_n], run_settings)
             completed = True
         finally:
+            #  The stop sequences work on this run's tests, don't let them go on into another run
+            for stopper in self.stoppers:
+                stopper.join()
             signal(SIGINT, prev_handler)
             if self.abort.is_set():
                 self._add_aborted_results(run_res, tests, run_settings.criteria)
@@ -512,17 +513,31 @@ class _XeetDriver:
             self._skip_teardowns()
             return
         self.pool.stop()
-        for runner in self.runners:
-            runner.stop()
+        targets: list[StopTarget] = [runner.test for runner in self.runners if runner.test]
         if self.curr_fixture and not self.in_teardowns:
-            self.curr_fixture.stop()
+            targets.append(self.curr_fixture)
+        self._stop_targets(targets)
 
     def _skip_teardowns(self) -> None:
         if not self.in_teardowns or self.skip_teardowns:
             return
         self.skip_teardowns = True
         if self.curr_fixture:
-            self.curr_fixture.stop()
+            self._stop_targets([self.curr_fixture])
+
+    #  Asks the targets to stop right away, and leaves waiting for them, and forcing the ones that
+    #  don't stop, to another thread. The caller can be a signal handler on the very thread that
+    #  runs a step (a fixture's), which can't end while the handler waits for it.
+    def _stop_targets(self, targets: list[StopTarget]) -> None:
+        if not targets:
+            return
+        self.rti.notifier.on_run_message(f"Stopping: {', '.join(t.name for t in targets)}")
+        sequence = StopSequence(targets)
+        if not sequence.pending:
+            return
+        stopper = Thread(target=sequence.finish, name="xeet-stopper", daemon=True)
+        self.stoppers.append(stopper)
+        stopper.start()
 
     @property
     def fixture_names(self) -> list[str]:
