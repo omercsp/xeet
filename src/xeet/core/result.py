@@ -161,7 +161,8 @@ class TestResult(MeasuredResult):
             self.main_res.phase = self.test.main_phase
             self.post_run_res.phase = self.test.post_phase
 
-    def error_summary(self) -> str:
+    #  What led to the status of the test. Can be empty, e.g. when a test unexpectedly passes.
+    def status_summary(self) -> str:
         ret = ""
         if self.status.secondary == TestSecondaryStatus.PreTestErr:
             ret = self.pre_run_res.error_summary()
@@ -174,12 +175,16 @@ class TestResult(MeasuredResult):
         elif self.status.primary == TestPrimaryStatus.Failed or \
                 self.status.primary == TestPrimaryStatus.NotRun:
             ret = self.main_res.error_summary()
-
-        if not self.post_run_res.completed or self.post_run_res.failed:
-            ret = "NOTICE: Post-test failed or didn't complete\n"
-            ret += self.post_run_res.error_summary()
-
         return ret
+
+    #  Empty if the post-run phase went well. The post-run phase doesn't affect the status.
+    def post_run_notice(self) -> str:
+        if self.post_run_res.completed and not self.post_run_res.failed:
+            return ""
+        return "NOTICE: Post-test failed or didn't complete\n" + self.post_run_res.error_summary()
+
+    def error_summary(self) -> str:
+        return self.post_run_notice() or self.status_summary()
 
 
 #  Result of a fixture's setup and teardown passes in a single matrix permutation. The fixture is
