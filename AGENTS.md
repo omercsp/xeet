@@ -42,7 +42,7 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 | `core/step.py` (`StepOwner`) | Protocol for whatever owns and runs steps (`Test`, `Fixture`): steps, phases and reporters may only use `step.owner`/`phase.owner` through it |
 | `core/stopper.py` | `StopSequence` — two-phase (soft, then hard) stop of the running steps of tests and fixtures |
 | `steps/exec_step.py`, `steps/dummy_step.py` | The two built-in step types |
-| `reporters/` | `ConsolePrinter` (normal run output), `ConsoleDebugPrinter` (`--debug`) |
+| `reporters/` | `ConsolePrinter` (normal run output), `ConsoleDebugPrinter` (`--debug`), `JunitReporter` (`--junit FILE`) |
 
 ### Execution flow
 
@@ -159,7 +159,14 @@ variables are unavailable to them by construction.
   return promptly (xeet does the waiting), be safe from another thread, and
   be a no-op on an idle step.
 - **New reporter**: subclass `EventReporter` (`core/events.py`); append an
-  instance to `XeetSettings.reporters` before driving a run.
+  instance to `XeetSettings.reporters` before driving a run. A reporter that
+  needs the results should walk `run_res` in `on_run_end` (once per run, also
+  an aborted one, where the tests that never started are `NotRun/Aborted`
+  results with no events), as `reporters/junit.py` does. `Test` and `Step`
+  objects are reused by every iteration and matrix permutation, so read what
+  belongs to a run from its results (`StepResult.output_dir`,
+  `ExecStepResult.stdout_file`), not from them. As a dataclass subclass,
+  construct it with keyword arguments (the first positional one is `rti`).
 - Only `exec` and `dummy` steps exist today. `dummy` has no side effects
   and exists purely so core logic (inheritance, phases, statuses) can be
   unit-tested without spawning subprocesses.
