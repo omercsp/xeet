@@ -208,13 +208,13 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
   `register_res_comparison(YourStepResult, fn)` — otherwise result
   comparison raises `ValueError`.
 - `scripts/testing/*.py` (`echo.py`, `rc.py`, `pwd.py`, `sleep.py`,
-  `showenv.py`, `output.py`, `output_stream.py`) are small dependency-free
-  Python scripts used as deterministic exec-step targets by
-  `ut_exec_defs.py` (and later by the E2E testbed). Steps run with an
-  empty environment, so a bare `python` is found only if the system has one
-  in its default path, which isn't always the case: the unit tests run the
-  scripts with `PYTHON_CMD` (the interpreter running the tests, by path),
-  and the testbed, whose inner xeet has no such path to give, with
+  `showenv.py`, `output.py`, `output_stream.py`, `emit.py`, `sigterm.py`)
+  are small dependency-free Python scripts used as deterministic exec-step
+  targets by `ut_exec_defs.py` (and later by the E2E testbed). Steps run with
+  an empty environment, so a bare `python` is found only if the system has
+  one in its default path, which isn't always the case: the unit tests run
+  the scripts with `PYTHON_CMD` (the interpreter running the tests, by
+  path), and the testbed, whose inner xeet has no such path to give, with
   `python3`.
 - `test_run_control.py` shows how to test aborts deterministically: dummy
   steps plus an `EventReporter` hook that calls `driver._stop_runners()`
