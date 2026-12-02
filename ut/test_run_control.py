@@ -5,7 +5,7 @@ from xeet.core import TestsCriteria
 from xeet.core.driver import _RunAbort, _TestsPool, _TestRunner
 from xeet.core.events import EventReporter
 from xeet.core.result import MtrxResult, RunResult, TestResult, TestPrimaryStatus, \
-    TestSecondaryStatus
+    TestSecondaryStatus, TestStatus
 from xeet.core.step import Step
 from xeet.core.test import Test
 from xeet import XeetException
@@ -15,6 +15,7 @@ import signal
 
 
 _WAIT_TIMEOUT = 5
+_ABORTED = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted)
 
 
 class _AbortReporter(EventReporter):
@@ -27,6 +28,7 @@ class _AbortReporter(EventReporter):
         self.mtrx_ended = 0
         self.run_ended = 0
         self.on_start: dict[str, Callable] = {}
+        self.tests_started: list[str] = []
 
     def on_run_end(self) -> None:
         self.run_ended += 1
@@ -41,6 +43,7 @@ class _AbortReporter(EventReporter):
         self.mtrx_ended += 1
 
     def on_test_start(self, test: Test) -> None:
+        self.tests_started.append(test.name)
         func = self.on_start.get(test.name)
         if func:
             func()
@@ -81,6 +84,14 @@ def _results(run_res: RunResult, iteration: int = 0, mtrx: int = 0) -> dict[str,
     return run_res.iter_results[iteration].mtrx_results[mtrx].results
 
 
+def _ran(results: dict[str, TestResult]) -> list[str]:
+    return [name for name, res in results.items() if res.status != _ABORTED]
+
+
+def _aborted(results: dict[str, TestResult]) -> list[str]:
+    return sorted(name for name, res in results.items() if res.status == _ABORTED)
+
+
 def test_run_abort():
     abort = _RunAbort()
     assert not abort.is_set()
@@ -96,13 +107,15 @@ def test_abort_stops_tests_handout(xut: XeetUnittest):
     reporter.abort_on_end = names[0]
 
     run_res = xut.driver().run(XeetRunSettings())
-    assert list(_results(run_res).keys()) == [names[0]]
+    assert _ran(_results(run_res)) == [names[0]]
     assert xut.driver().abort.reason
 
     #  An abort doesn't leak into the next run
     reporter.abort_on_end = ""
     run_res = xut.driver().run(XeetRunSettings())
     assert sorted(_results(run_res).keys()) == names
+    assert not _aborted(_results(run_res))
+    assert not run_res.abort_reason
 
 
 def test_abort_stops_iterations(xut: XeetUnittest):
@@ -111,10 +124,10 @@ def test_abort_stops_iterations(xut: XeetUnittest):
     reporter.abort_on_end = names[0]
 
     run_res = xut.driver().run(XeetRunSettings(iterations=3))
-    assert list(_results(run_res, 0).keys()) == [names[0]]
+    assert _ran(_results(run_res, 0)) == [names[0]]
     assert reporter.iterations_started == 1
     for i in (1, 2):
-        assert run_res.iter_results[i].is_empty()
+        assert _ran(_results(run_res, i)) == []
 
 
 def test_abort_stops_matrix_permutations(xut: XeetUnittest):
@@ -124,8 +137,9 @@ def test_abort_stops_matrix_permutations(xut: XeetUnittest):
     reporter.abort_on_end = names[0]
 
     run_res = xut.driver().run(XeetRunSettings())
-    assert len(run_res.iter_results[0].mtrx_results) == 1
-    assert list(_results(run_res).keys()) == [names[0]]
+    assert _ran(_results(run_res)) == [names[0]]
+    for i in (1, 2):
+        assert _ran(_results(run_res, 0, i)) == []
     assert reporter.mtrx_started == 1
     assert reporter.mtrx_ended == 1
 
@@ -151,7 +165,8 @@ def test_abort_with_threads(xut: XeetUnittest):
 
     reporter.on_start = {names[0]: _first_start, names[1]: _second_start}
     run_res = xut.driver().run(XeetRunSettings(jobs=2))
-    assert sorted(_results(run_res).keys()) == names[:2]
+    assert sorted(_ran(_results(run_res))) == names[:2]
+    assert _aborted(_results(run_res)) == names[2:]
 
 
 def test_abort_after_test_handout(xut: XeetUnittest):
@@ -317,3 +332,76 @@ def test_stop_before_pre_step(xut: XeetUnittest):
     assert not res.main_res.steps_results
     assert len(res.post_run_res.steps_results) == 1
     assert res.post_run_res.completed
+
+
+def test_aborted_results(xut: XeetUnittest):
+    names = _add_tests(xut, 3)
+    reporter = _reporter(xut)
+    reporter.abort_on_end = names[0]
+
+    run_res = xut.driver().run(XeetRunSettings())
+    results = _results(run_res)
+    assert sorted(results.keys()) == names
+    assert results[names[0]].status.primary == TestPrimaryStatus.Passed
+    for name in names[1:]:
+        res = results[name]
+        assert res.status.primary == TestPrimaryStatus.NotRun
+        assert res.status.secondary == TestSecondaryStatus.Aborted
+        assert res.status_reason == "Interrupted by user"
+        assert res.error_summary() == "Interrupted by user"
+        assert res.test.name == name
+    assert run_res.abort_reason == "Interrupted by user"
+    assert run_res.not_run_tests
+    assert not run_res.failed_tests
+    assert run_res.iter_results[0].mtrx_results[0].status_results_summary[_ABORTED] == names[1:]
+
+    #  No test events for tests that didn't run
+    assert reporter.tests_started == [names[0]]
+
+
+def test_aborted_results_in_unstarted_scopes(xut: XeetUnittest):
+    names = _add_tests(xut, 2)
+    xut.add_matrix("mtrx", [1, 2, 3], save=True)
+    reporter = _reporter(xut)
+    reporter.abort_on_end = names[0]
+
+    run_res = xut.driver().run(XeetRunSettings(iterations=2))
+    assert [len(ir.mtrx_results) for ir in run_res.iter_results] == [3, 3]
+    assert [m.mpi for m in run_res.iter_results[1].mtrx_results] == [0, 1, 2]
+    assert _ran(_results(run_res, 0, 0)) == [names[0]]
+    assert _aborted(_results(run_res, 0, 0)) == names[1:]
+    for iteration, mtrx in [(0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]:
+        assert _ran(_results(run_res, iteration, mtrx)) == []
+        assert _aborted(_results(run_res, iteration, mtrx)) == names
+    assert reporter.iterations_started == 1
+    assert reporter.mtrx_started == 1
+
+
+def test_aborted_results_permutations_criteria(xut: XeetUnittest):
+    names = _add_tests(xut, 2)
+    xut.add_matrix("mtrx", [1, 2, 3], save=True)
+    reporter = _reporter(xut)
+    reporter.abort_on_end = names[0]
+
+    criteria = TestsCriteria(prmttn_idxs_exc={1})
+    run_res = xut.driver().run(XeetRunSettings(criteria=criteria))
+    assert [m.mpi for m in run_res.iter_results[0].mtrx_results] == [0, 2]
+    assert _aborted(_results(run_res, 0, 1)) == names
+
+    criteria = TestsCriteria(prmttn_idxs_inc={2})
+    run_res = xut.driver().run(XeetRunSettings(criteria=criteria))
+    assert run_res.iter_results[0].mtrx_results[0].mpi == 2
+    assert [m.mpi for m in run_res.iter_results[0].mtrx_results] == [2]
+
+
+def test_no_aborted_results_without_abort(xut: XeetUnittest):
+    names = _add_tests(xut, 2)
+    xut.add_matrix("mtrx", [1, 2], save=True)
+    run_res = xut.driver().run(XeetRunSettings(iterations=2))
+    assert not run_res.abort_reason
+    assert not run_res.not_run_tests
+    for iter_res in run_res.iter_results:
+        assert len(iter_res.mtrx_results) == 2
+        for mtrx_res in iter_res.mtrx_results:
+            assert sorted(mtrx_res.results.keys()) == names
+            assert not _aborted(mtrx_res.results)
