@@ -210,6 +210,8 @@ def parse_arguments() -> Args:
                             help='show full test timing')
     run_parser.add_argument('-O', '--output-dir', metavar='DIR', default=None,
                             help='output directory for test results')
+    run_parser.add_argument('--junit', metavar='FILE', default=None,
+                            help='write the results to FILE as JUnit XML')
 
     mtrx_args_parser = argparse.ArgumentParser(add_help=False)
     mtrx_args_parser.add_argument('--no-matrix-tests', action='store_true', default=False,

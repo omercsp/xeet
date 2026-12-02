@@ -24,6 +24,7 @@
 - **Resource Pools & Concurrency Control**: Define shared resource pools (ports, database instances, accounts) and allocate them to tests to prevent contention or serialize specific tests during parallel execution.
 - **Fixtures**: Define named setup and teardown steps once, and have them run once per iteration for the tests that require them.
 - **Parameter Matrix**: Define global matrix variables (lists of values) to automatically execute test suites across the full cartesian product of permutations.
+- **CI Results**: Write the results as JUnit XML with `--junit FILE`, for Jenkins, Bazel and other CI systems.
 - **Test Randomization**: Shuffle test execution order per iteration with `--randomize` to expose hidden inter-test dependencies.
 - **Fine-Grained Filtering**: Select tests by exact name, fuzzy match, or tag groups with include/exclude rules.
 - **Rich Terminal UI**: Live progress display with customizable output detail, timing breakdowns, and `--debug` live process tailing.
@@ -558,6 +559,26 @@ To run tests against an environment that's already set up, use `xeet run --no-fi
 
 ---
 
+## JUnit Results
+
+`xeet run --junit FILE` writes the results of the run to `FILE` as JUnit XML, which CI systems such as Jenkins read to show the result of every test. Under Bazel, a wrapper script can pass the file Bazel expects: `xeet run --junit "$XML_OUTPUT_FILE"`.
+
+- **When**: The file is written when the run ends, also if it was interrupted or ended with an error, and replaced as a whole. The directory of the file is created if needed. A path that can't be used (e.g. a directory) stops `xeet` with exit code `255` before the run starts, and a file that can't be written at the end of the run also ends with `255`.
+- **Suites**: A `<testsuite>` for every iteration and matrix permutation, named `xeet`, followed by `[iN]` if there is more than one iteration and `[pM]` if there is more than one global matrix permutation (e.g. `xeet[i1][p0]`). The values of the matrix permutation are listed in its properties.
+- **Cases**: A `<testcase>` for every test, in the order of the tests. Its `classname` is the name of the configuration file without its extension, followed by the same `[iN][pM]` suffix, so the same test in another iteration or permutation is a different case.
+
+| Test result | In the report |
+|---|---|
+| Passed, or failed as expected | A plain case |
+| Failed (including an unexpected pass) | `<failure>` |
+| Not run (including a pre-run error, a fixture error, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
+| Skipped | `<skipped>` with the reason |
+
+- **Details**: The `type` of a failure or an error is the status shown by `xeet` (e.g. `Pre-test error`), its `message` is the first line of the reason, and its text is the whole reason, shortened if it's very long. For a test that failed or didn't run, `<system-out>` and `<system-err>` hold the last lines of the output of the step that failed, and where its files are. A test that passed carries no output. If its post-run steps failed, a notice about it is in `<system-out>`.
+- **Fixtures**: A fixture whose setup failed is a case of its own (`fixture:<name>:setup`), telling why the tests that require it didn't run. A failed teardown doesn't change any result, so it's not a case. It is mentioned in the `<system-err>` of the suite.
+
+---
+
 ## Command-Line Usage
 
 ### Running Tests
@@ -603,6 +624,9 @@ xeet run --debug                     # Live real-time process tailing and event 
 
 # Custom output directory for test artifacts
 xeet run -O /path/to/artifacts
+
+# Write the results as JUnit XML
+xeet run --junit results.xml
 ```
 
 ### Interrupting a Run
@@ -655,6 +679,7 @@ xeet dump config -p "settings.common_steps"
 - `1` — One or more tests failed.
 - `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
+- `255` — `xeet` itself failed, e.g. on an invalid configuration, or a JUnit file that can't be written.
 
 ---
 

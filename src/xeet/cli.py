@@ -6,7 +6,7 @@ from xeet.core.matrix import Matrix
 from xeet.pr import stdout
 from xeet.log import log_verbose
 from xeet.reporters import (ConsolePrinter, ConsoleDebugPrinter, ConsoleReporterVerbosity,
-                            BaseConsoleReporterOpts, ConsolePrinterOpts)
+                            BaseConsoleReporterOpts, ConsolePrinterOpts, JunitReporter)
 from xeet.core.api import XeetRunSettings
 import xeet.core.api as core
 from xeet.pr import DictPrintType, pr_obj, pr_info
@@ -178,15 +178,19 @@ def list_tests(conf: str, names_only: bool, criteria: TestsCriteria) -> None:
 RunVerbosity = ConsoleReporterVerbosity
 
 
-def run_tests(conf_path: str, run_settings: XeetRunSettings, display_opts: BaseConsoleReporterOpts
-              ) -> int:
+def run_tests(conf_path: str, run_settings: XeetRunSettings, display_opts: BaseConsoleReporterOpts,
+              junit_path: str | None = None) -> int:
     settings = XeetSettings(conf_path)
+    #  Created before the run starts, so a bad path is found before spending time on the run
+    junit_reporter = JunitReporter(path=junit_path) if junit_path else None
     with Live(console=stdout(), refresh_per_second=4, transient=False) as live:
         if run_settings.debug:
             settings.reporters.append(ConsoleDebugPrinter(display=display_opts))
         else:
             assert type(display_opts) is ConsolePrinterOpts
             settings.reporters.append(ConsolePrinter(live=live, display=display_opts))
+        if junit_reporter:
+            settings.reporters.append(junit_reporter)
         run_res = core.run_tests(settings, run_settings)
         rc = 0
         if run_res.failed_tests:
