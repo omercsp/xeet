@@ -194,6 +194,44 @@ def test_env(xut: XeetUnittest):
     os.remove(env_file_path)
 
 
+def test_required_env_var(xut: XeetUnittest, monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("XEET_UT_SET", "set value")
+    monkeypatch.delenv("XEET_UT_UNSET", raising=False)
+    showenv_cmd = gen_showenv_cmd("key")
+
+    step_desc = gen_exec_step_desc(cmd=showenv_cmd, env={"key": "{$XEET_UT_SET:r}"},
+                                   expected_stdout="set value\n")
+    xut.add_test(TEST0, run=[step_desc], reset=True)
+
+    step_desc = gen_exec_step_desc(cmd=showenv_cmd, env={"key": "{$XEET_UT_UNSET:r}"})
+    xut.add_test(TEST1, run=[step_desc])
+
+    #  Not required, so the step gets an empty value
+    step_desc = gen_exec_step_desc(cmd=showenv_cmd, env={"key": "{$XEET_UT_UNSET}"},
+                                   expected_stdout="\n")
+    xut.add_test(TEST2, run=[step_desc])
+
+    #  A variable with a required reference only fails the tests that use it
+    xut.add_var("required", "{$XEET_UT_UNSET:r}")
+    step_desc = gen_exec_step_desc(cmd=showenv_cmd, env={"key": "{required}"})
+    xut.add_test(TEST3, run=[step_desc])
+    step_desc = gen_exec_step_desc(cmd=showenv_cmd, env={"key": "unrelated"},
+                                   expected_stdout="unrelated\n")
+    xut.add_test(TEST4, run=[step_desc], save=True)
+
+    run_res = xut.run_tests(names={TEST0, TEST1, TEST2, TEST3, TEST4})
+    for test in [TEST0, TEST2, TEST4]:
+        expected = xut.gen_test_res(test, status=PASSED_TEST_STTS,
+                                    main_results=[GOOD_EXEC_STEP_RES])
+        assert_test_results_equal(run_res.test_result(test, 0, 0), expected)
+
+    init_err_status = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
+    for test in [TEST1, TEST3]:
+        res = run_res.test_result(test, 0, 0)
+        assert_test_results_equal(res, xut.gen_test_res(test, status=init_err_status))
+        assert "Required environment variable 'XEET_UT_UNSET' is not set" in res.status_reason
+
+
 def test_shell_usage(xut: XeetUnittest):
     if in_windows():
         return

@@ -1,8 +1,8 @@
 from ut import pytest, ref_str
 from xeet import XeetException
 from xeet.common import (text_file_tail, XeetVars, XeetNoSuchVarException,
-                         XeetRecursiveVarException, filter_str, StrFilterData, validate_str,
-                         validate_types)
+                         XeetRecursiveVarException, XeetBadVarNameException, filter_str,
+                         StrFilterData, validate_str, validate_types)
 from xeet.core.resource import ResourcePool, ResourceModel, Resource
 from xeet.core.matrix import Matrix
 from typing import Any
@@ -184,6 +184,48 @@ def test_xeet_vars_string_literals():
     assert xvars.expand("{var2.key1}") == "inner1"
     assert xvars.expand("{var1} {var2.key2}") == "value1 inner2"
     assert xvars.expand("{var1} {var2}") == "value1 {'key1': 'inner1', 'key2': 'inner2'}"
+
+
+def test_xeet_vars_env_vars(monkeypatch: pytest.MonkeyPatch):
+    monkeypatch.setenv("XEET_UT_SET", "value")
+    monkeypatch.setenv("XEET_UT_EMPTY", "")
+    monkeypatch.delenv("XEET_UT_UNSET", raising=False)
+    xvars = XeetVars({"var1": "value1"})
+
+    #  A variable that isn't set is expanded to an empty string
+    assert xvars.expand("{$XEET_UT_SET}") == "value"
+    assert xvars.expand("_{$XEET_UT_SET}_{var1}") == "_value_value1"
+    assert xvars.expand("{$XEET_UT_EMPTY}") == ""
+    assert xvars.expand("[{$XEET_UT_UNSET}]") == "[]"
+
+    #  A required variable must be set, and not empty
+    assert xvars.expand("{$XEET_UT_SET:r}") == "value"
+    assert xvars.expand("_{$XEET_UT_SET:r}_{$XEET_UT_SET}_{var1}") == "_value_value_value1"
+    assert xvars.expand("{ $XEET_UT_SET:r }") == "value"
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_UNSET' is not set"):
+        xvars.expand("{$XEET_UT_UNSET:r}")
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_UNSET' is not set"):
+        xvars.expand("{ $XEET_UT_UNSET:r }")
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_EMPTY' is empty"):
+        xvars.expand("{$XEET_UT_EMPTY:r}")
+    with pytest.raises(XeetNoSuchVarException):
+        xvars.expand("_{$XEET_UT_SET}_{$XEET_UT_UNSET:r}_")
+    with pytest.raises(XeetBadVarNameException):
+        xvars.expand("{$:r}")
+
+    #  Escaped, it is just text
+    assert xvars.expand(r"\{$XEET_UT_UNSET:r}") == "{$XEET_UT_UNSET:r}"
+
+    #  Checked only when used, also through other variables
+    xvars.set_vars({"lazy": "{$XEET_UT_UNSET:r}", "ok": "{$XEET_UT_SET:r}"})
+    assert xvars.expand("{ok}") == "value"
+    assert xvars.expand({"a": "{ok}", "b": ["x"]}) == {"a": "value", "b": ["x"]}
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_UNSET' is not set"):
+        xvars.expand("{lazy}")
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_UNSET' is not set"):
+        xvars.expand(ref_str("lazy"))
+    with pytest.raises(XeetNoSuchVarException, match="'XEET_UT_UNSET' is not set"):
+        xvars.expand({"a": "{ok}", "b": ["x", "{lazy}"]})
 
 
 def test_xeet_vars_scopes():
