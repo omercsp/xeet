@@ -207,9 +207,10 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
   `register_res_comparison(YourStepResult, fn)` — otherwise result
   comparison raises `ValueError`.
 - `scripts/testing/*.py` (`echo.py`, `rc.py`, `pwd.py`, `sleep.py`,
-  `showenv.py`, `output.py`, `output_stream.py`) are small dependency-free
-  Python scripts used as deterministic, cross-platform exec-step targets
-  by `ut_exec_defs.py` (and later by the E2E testbed).
+  `showenv.py`, `output.py`, `output_stream.py`, `emit.py`, `sigterm.py`)
+  are small dependency-free Python scripts used as deterministic,
+  cross-platform exec-step targets by `ut_exec_defs.py` (and later by the
+  E2E testbed).
 - `test_run_control.py` shows how to test aborts deterministically: dummy
   steps plus an `EventReporter` hook that calls `driver._stop_runners()`
   (the SIGINT handler), with no real signals or sleeps.
