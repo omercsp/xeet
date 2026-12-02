@@ -12,6 +12,8 @@ variables:
   info_cmd: '{base_cmd} info -c testbed/xeet.yaml'
   run_output_base_cmd: '{run_base_cmd} -c testbed/xeet.yaml -g passing -X inheritance -z 004,008 -Z 003,031'
   fixtures_run_cmd: '{run_base_cmd} -c testbed/xeet_fixtures.yaml'
+  junit_run_cmd: '{run_base_cmd} -c testbed/xeet_junit.yaml'
+  junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
     type: exec
@@ -22,6 +24,20 @@ settings:
         to_str: __XEET_ROOT__
       - from_str: "[0-9]+\\.[0-9]\\{3}s"
         to_str: "X.XXXs"
+        regex: true
+  base_junit_step:
+    base: settings.base_test_step
+    output_filters:
+      - from_str: "{XEET_ROOT}"
+        to_str: __XEET_ROOT__
+      - from_str: "[0-9]+\\.[0-9]\\{3}s"
+        to_str: "X.XXXs"
+        regex: true
+      - from_str: 'time="[0-9.]+"'
+        to_str: 'time="X.XXX"'
+        regex: true
+      - from_str: 'timestamp="[^"]*"'
+        to_str: 'timestamp="TIMESTAMP"'
         regex: true
   base_test_step_rc3:
     base: settings.base_test_step
@@ -288,3 +304,21 @@ tests:
     run:
       - cmd: '{base_cmd} info -c testbed/xeet_fixtures.yaml -t 001_db,005_undefined'
         base: settings.base_test_step
+  - name: 408_junit
+    short_desc: Write the results as JUnit XML
+    groups: [junit, run]
+    pre_run:
+      - type: exec
+        cwd: '{XEET_ROOT}'
+        cmd: '{junit_run_cmd} --junit {junit_file}'
+        allowed_rc: [3]
+    run:
+      - cmd: 'cat {junit_file}'
+        base: settings.base_junit_step
+  - name: 409_junit_bad_path
+    short_desc: A bad JUnit file path stops the run before it starts
+    groups: [junit, run]
+    run:
+      - cmd: '{junit_run_cmd} --junit testbed'
+        base: settings.base_test_step
+        allowed_rc: [255]
