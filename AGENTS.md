@@ -40,6 +40,7 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 | `core/matrix.py` | `Matrix`, `MatrixModel`, `MatrixPermutation` — cartesian product permutation generator |
 | `core/fixture.py` | `FixtureModel`, `Fixture` — named setup/teardown step lists defined under `settings.fixtures`, run by the driver around each permutation's tests |
 | `core/step.py` (`StepOwner`) | Protocol for whatever owns and runs steps (`Test`, `Fixture`): steps, phases and reporters may only use `step.owner`/`phase.owner` through it |
+| `core/stopper.py` | `StopSequence` — two-phase (soft, then hard) stop of the running steps of tests and fixtures |
 | `steps/exec_step.py`, `steps/dummy_step.py` | The two built-in step types |
 | `reporters/` | `ConsolePrinter` (normal run output), `ConsoleDebugPrinter` (`--debug`) |
 
@@ -85,10 +86,17 @@ Run control (`core/driver.py`):
 - One `_RunAbort` per run (an event plus the reason of the first request),
   shared by `_XeetDriver`, `_TestsPool` and the `_TestRunner` threads. The
   SIGINT handler (`_XeetDriver._stop_runners`) sets it, wakes runners
-  waiting for resources and stops the tests in progress. Once set, no new
-  test, matrix permutation or iteration is started. Only the first
+  waiting for resources and asks the tests in progress to stop. Once set,
+  no new test, matrix permutation or iteration is started. Only the first
   interrupt requests the abort. Anything else that must end a run early
   should request the same abort (with a reason), not add another flag.
+- Stopping is two-phase (`core/stopper.py:StopSequence`): all the running
+  steps are asked to stop at once (a soft stop, which never waits, so it is
+  fine in a signal handler); then a coordinator thread (not the handler: a
+  fixture's step runs on the very thread the handler interrupts) forces the
+  steps still running after their `stop_grace`. The grace periods overlap,
+  so stopping N tests takes as long as the slowest, not the sum. Any caller
+  that must stop running tests (deadline, timeout) should use it.
 - `_XeetDriver.run` always restores the previous SIGINT handler and fires
   `on_run_end` once, also when a runner raised. The error propagates
   afterwards; a reporter failing in `on_run_end` is only logged then, so it
@@ -141,12 +149,15 @@ variables are unavailable to them by construction.
   override `model_class()`, `result_class()`, `setup()`, `_run()`, and the
   details-reporting hooks (`_details_keys`, `_field_details_order`,
   `_detail_value`, `_printable_field_name`); register the pair in
-  `steps/__init__.py:_XSTEP_CLASSES`. Step code can't be trusted: an
-  unexpected exception from `_run` ends the step as incomplete instead of
-  killing the runner thread. `Step.run()` itself refuses to start after a
-  stop request; a step that runs something long overrides `_stop()` to
-  interrupt it (`ExecStep` terminates its process, and kills it after
-  `stop_process_wait`).
+  `steps/__init__.py:_XSTEP_CLASSES`. Step code can't be trusted: calls
+  into it are guarded, so an unexpected exception ends the step as
+  incomplete instead of killing the runner thread. `Step.run()` itself
+  refuses to start after a stop request. A step that runs something long
+  overrides `_stop(hard_stop)`: called with `False` to ask it to stop, and
+  again with `True` if it is still running after `stop_grace` (`ExecStep`:
+  terminate, then kill; the grace is `stop_process_wait`). Both calls must
+  return promptly (xeet does the waiting), be safe from another thread, and
+  be a no-op on an idle step.
 - **New reporter**: subclass `EventReporter` (`core/events.py`); append an
   instance to `XeetSettings.reporters` before driving a run.
 - Only `exec` and `dummy` steps exist today. `dummy` has no side effects

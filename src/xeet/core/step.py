@@ -4,7 +4,7 @@ from .result import StepResult, time_result
 from xeet.common import XeetVars, XeetException, yes_no_str, platform_path
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, Protocol, TYPE_CHECKING
-from threading import Lock
+from threading import Lock, Event
 import traceback
 import os
 
@@ -78,6 +78,9 @@ class Step:
         self.output_dir = ""
         self.step_run_lock = Lock()
         self.stop_requested = False
+        self.soft_stop_failed = False  # Set if the step's soft stop raised an exception
+        self._idle = Event()  # Set whenever the step isn't running
+        self._idle.set()
 
     @property
     def rti(self) -> RuntimeInfo:
@@ -117,10 +120,13 @@ class Step:
     def run(self) -> StepResult:
         res = self.result_class()(step=self)
         #  The owner may have been stopped before the step started, even before its steps were
-        #  built, in which case the step itself was never asked to stop.
-        if self.stop_requested or (self.phase.stoppable and self.owner.stop_requested):
-            res.errmsg = "Stop requested before starting the step"
-            return res
+        #  built, in which case the step itself was never asked to stop. The check and marking
+        #  the step as running are atomic with stop(), so a step is either refused or stopped.
+        with self.step_run_lock:
+            if self.stop_requested or (self.phase.stoppable and self.owner.stop_requested):
+                res.errmsg = "Stop requested before starting the step"
+                return res
+            self._idle.clear()
         try:
             os.makedirs(self.output_dir, exist_ok=True)
             res.completed = self._run(res)
@@ -128,7 +134,13 @@ class Step:
             res.completed = False
             res.errmsg = f"Unexpected error - {type(e).__name__}: {e}"
             self.error(f"{res.errmsg}\n{traceback.format_exc()}")
+        finally:
+            self._idle.set()
         return res
+
+    @property
+    def is_running(self) -> bool:
+        return not self._idle.is_set()
 
     def print_name(self) -> str:
         if self.model.name:
@@ -145,13 +157,33 @@ class Step:
     def _run(self, _: StepResult) -> bool:
         raise NotImplementedError
 
-    def stop(self):
+    #  Asks the step to stop (hard_stop=False), or forces it to (hard_stop=True). Never raises, as
+    #  the step's code can't be trusted. A soft stop that raised is recorded, so xeet won't wait
+    #  for a step that failed to even try to stop.
+    def stop(self, hard_stop: bool = False) -> None:
         with self.step_run_lock:
             self.stop_requested = True
-            self._stop()
+            try:
+                self._stop(hard_stop)
+            except Exception as e:
+                if not hard_stop:
+                    self.soft_stop_failed = True
+                self.error(f"Error {'forcing' if hard_stop else 'requesting'} stop - "
+                           f"{type(e).__name__}: {e}")
 
-    def _stop(self) -> None:
+    #  Derived classes that run something that can take long override this. Called from a thread
+    #  other than the one running the step, at any time (also when the step isn't running, which
+    #  must be a no-op). Both calls must return promptly, and not wait for the step to end, which
+    #  xeet does. A soft stop (hard_stop=False) asks the step to stop gracefully. If the step is
+    #  still running after stop_grace, xeet calls again with hard_stop=True, which must force it.
+    #  A hard stop may come without a prior soft one.
+    def _stop(self, hard_stop: bool) -> None:
         ...
+
+    #  How long (seconds) a step may take to stop after a soft stop, before it's forced to
+    @property
+    def stop_grace(self) -> float:
+        return 3.0
 
     _DFLT_KEYS = ["name", "step_type", "base"]
 
