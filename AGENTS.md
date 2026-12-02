@@ -206,6 +206,9 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
 - `test_run_control.py` shows how to test aborts deterministically: dummy
   steps plus an `EventReporter` hook that calls `driver._stop_runners()`
   (the SIGINT handler), with no real signals or sleeps.
+- `test_stop_sequence.py` tests steps stopped while they run: a probe step
+  (put in `_XSTEP_CLASSES` by a fixture) that runs until stopped and records
+  its `_stop(hard_stop)` calls.
 
 ### End-to-end / self-hosting tests (`tests/`)
 
