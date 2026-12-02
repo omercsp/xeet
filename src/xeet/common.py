@@ -37,6 +37,8 @@ class XeetInvalidVarType(XeetException):
 
 
 _REF_PREFIX = "$ref://"
+#  Ends the name of an environment variable reference, e.g. {$VAR:r}, to make it required
+_ENV_REQUIRED_SUFFIX = ":r"
 
 XeetVarsModel = dict[XeetToken, Any]
 
@@ -172,7 +174,7 @@ class XeetVars:
         if not literal or literal == "$":
             raise XeetBadVarNameException("Empty variable name in string literal")
         if literal.startswith("$"):
-            ret += os.getenv(literal[1:], "")
+            ret += self._env_value(literal[1:])
         else:
             #  In case the value is a string, it might be expanded to a refernce
             #  string, so expand it again.
@@ -185,6 +187,24 @@ class XeetVars:
             ret += str(m_str_value)
         ret += s[m.end():]
         return self._expand_str_literals(ret)
+
+    #  The value of an environment variable, empty if it isn't set. A required variable (name
+    #  ends with ':r') must be set and not empty.
+    @staticmethod
+    def _env_value(name: str) -> str:
+        required = name.endswith(_ENV_REQUIRED_SUFFIX)
+        if not required:
+            return os.getenv(name, "")
+
+        name = name[:-len(_ENV_REQUIRED_SUFFIX)]
+        if not name:
+            raise XeetBadVarNameException("Empty variable name in string literal")
+        value = os.getenv(name)
+        if value is None:
+            raise XeetNoSuchVarException(f"Required environment variable '{name}' is not set")
+        if not value:
+            raise XeetNoSuchVarException(f"Required environment variable '{name}' is empty")
+        return value
 
 
 ValidationDict = dict[type, Callable[[Any], bool] | None]
