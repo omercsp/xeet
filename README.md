@@ -515,6 +515,26 @@ Fixtures aren't tied to any specific test, so their steps can't use test variabl
 
 Tests can locate fixtures data using `{XEET_FIXTURES_DIR}` (`{XEET_OUT_DIR}/@fixtures`), e.g. `{XEET_FIXTURES_DIR}/db/port`.
 
+A fixture's setup can write a value it picked at boot time, such as a port, into the fixture directory, and the tests that require the fixture read it when they run. Each matrix permutation has its own fixtures directory, so it has its own values. Such data can't be used as a `{variable}` in the strings of a step, but a process can get it in two ways. As **environment variables**: the setup writes a JSON file of names and string values, and the step of the test loads it with `env_file`:
+
+```yaml
+settings:
+  fixtures:
+    db:
+      setup:
+        # start_db.sh picks a free port, and writes {"DB_PORT": "5432"} to the given file
+        - cmd: "start_db.sh --env-file {XEET_FIXTURE_DIR}/env.json"
+
+tests:
+  - name: test_query
+    fixtures: [db]
+    run:
+      - cmd: "query.sh"                   # reads $DB_PORT
+        env_file: "{XEET_FIXTURES_DIR}/db/env.json"
+```
+
+Or **on the command line**: with `use_shell`, the shell reads a file the setup wrote, e.g. `cmd: "query.sh --port $(cat {XEET_FIXTURES_DIR}/db/port)"`.
+
 To run tests against an environment that's already set up, use `xeet run --no-fixtures`.
 
 ---
