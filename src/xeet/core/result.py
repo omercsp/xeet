@@ -51,6 +51,9 @@ class StepResult(MeasuredResult):
     errmsg: str = ""
     phase_res: "PhaseResult" = None  # type: ignore
     step: "Step" = None  # type: ignore
+    #  The directory the step ran in. A step is reused by every iteration and matrix permutation,
+    #  and its own directory is the one of the last of them.
+    output_dir: str = ""
 
 
 class TestPrimaryStatus(Enum):
