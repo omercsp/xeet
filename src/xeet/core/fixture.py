@@ -1,6 +1,6 @@
 from . import RuntimeInfo, system_var_name, FIXTURES_DIR_NAME
 from .result import FixtureResult, PhaseResult
-from .step import XeetStepInitException
+from .step import Step, XeetStepInitException
 from .test import Phase
 from xeet.common import XeetException, XeetVars, pydantic_errmsg
 from xeet.steps import get_xstep_class, gen_step_model
@@ -98,6 +98,10 @@ class Fixture:
         self.stop_requested = True
         if self._curr_phase:
             self._curr_phase.stop()
+
+    def running_steps(self) -> list[Step]:
+        phase = self._curr_phase
+        return phase.running_steps() if phase else []
 
     def reset_stop(self) -> None:
         self.stop_requested = False
