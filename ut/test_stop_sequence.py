@@ -4,11 +4,13 @@ from ut import ut_exec_defs
 from ut.ut_exec_defs import gen_exec_step_desc
 from xeet.common import in_windows
 from xeet.core.api import XeetRunSettings
+from xeet.core.events import EventReporter
 from xeet.core.result import TestStatus, TestPrimaryStatus, TestSecondaryStatus, RunResult
 from xeet.core.step import Step, StepModel
 from xeet.steps import _XSTEP_CLASSES
 from threading import Condition, Event, Thread
 from time import monotonic, sleep
+import logging
 import threading
 import os
 
@@ -17,6 +19,7 @@ import os
 _WAIT = 10
 _STOPPED = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Stopped)
 _F0 = "f0"
+_interrupt_threads: list[Thread] = []
 
 
 class _ProbeModel(StepModel):
@@ -27,6 +30,7 @@ class _ProbeModel(StepModel):
     #    hard_raises - ignores a soft stop, and the hard stop raises, so it never ends by itself
     #    interrupt - like 'hard', but interrupts the run from inside the step first, as a signal
     #                handler does on the thread that runs the step
+    #    raise_after_end - ends on a soft stop, then fails it, as if what it ran is gone
     mode: str = "soft"
     grace: float = 3
 
@@ -75,6 +79,12 @@ class _Probe(Step):
             self.release.set()
         elif mode == "hard_raises" and hard_stop:
             raise RuntimeError("plugin hard stop bug")
+        elif mode == "raise_after_end":
+            self.release.set()
+            deadline = monotonic() + _WAIT
+            while self.is_running and monotonic() < deadline:
+                sleep(0.01)
+            raise RuntimeError("plugin stop bug, after the step ended")
 
 
 @pytest.fixture
@@ -85,6 +95,7 @@ def probe(monkeypatch):
     yield _Probe
     for instance in _Probe.instances:
         instance.release.set()
+    _interrupt_threads.clear()
 
 
 def _probe_desc(mode: str = "soft", grace: float = 3) -> dict:
@@ -105,7 +116,25 @@ def _interrupt_when_started(xut: XeetUnittest, count: int) -> tuple[Thread, list
 
     thread = Thread(target=_go, daemon=True)
     thread.start()
+    _interrupt_threads.append(thread)
     return thread, times
+
+
+#  Collects the error messages steps report
+class _ErrorCollector(EventReporter):
+    def __init__(self) -> None:
+        super().__init__()
+        self.errors: list[tuple[str, str]] = []
+
+    def on_step_message(self, step: Step, *args, severity: int = logging.INFO, **_) -> None:
+        if severity >= logging.ERROR:
+            self.errors.append((step.owner.name, " ".join(str(a) for a in args)))
+
+
+def _collect_errors(xut: XeetUnittest) -> _ErrorCollector:
+    collector = _ErrorCollector()
+    xut.driver().rti.add_run_reporter(collector)
+    return collector
 
 
 def _run(xut: XeetUnittest, **kwargs) -> RunResult:
@@ -114,6 +143,11 @@ def _run(xut: XeetUnittest, **kwargs) -> RunResult:
     threading.excepthook = thread_errors.append
     try:
         run_res = xut.driver().run(XeetRunSettings(**kwargs))
+        #  The run may end while the thread that interrupts it is still asking steps to stop, as
+        #  opposed to a signal handler, which the run can't end before
+        for thread in _interrupt_threads:
+            thread.join(_WAIT)
+            assert not thread.is_alive()
     finally:
         threading.excepthook = orig_excepthook
     #  No thread, e.g. the one stopping the steps, died on an exception
@@ -174,12 +208,39 @@ def test_idle_steps_are_not_forced(xut: XeetUnittest, probe):
 
 def test_failed_soft_stop_is_forced_at_once(xut: XeetUnittest, probe):
     xut.add_test(TEST0, run=[_probe_desc("soft_raises", grace=30)], save=True)
+    collector = _collect_errors(xut)
     thread, times = _interrupt_when_started(xut, 1)
     run_res = _run(xut)
     assert _status(run_res) == _STOPPED
     assert probe.instances[0].calls == [False, True]
     assert probe.instances[0].soft_stop_failed
     assert monotonic() - times[0] < 5
+    #  The step was still running, so failing to stop it is an error
+    assert [owner for owner, _ in collector.errors] == [TEST0]
+    assert "plugin soft stop bug" in collector.errors[0][1]
+
+
+def test_failure_to_stop_a_step_that_just_ended(xut: XeetUnittest, probe):
+    xut.add_test(TEST0, run=[_probe_desc("raise_after_end", grace=30)], save=True)
+    collector = _collect_errors(xut)
+    thread, _ = _interrupt_when_started(xut, 1)
+    run_res = _run(xut)
+    assert _status(run_res) == _STOPPED
+    #  The step ended, so no reason to wait for it, force it, or complain
+    assert probe.instances[0].calls == [False]
+    assert not probe.instances[0].soft_stop_failed
+    assert not collector.errors
+
+
+def test_failure_to_stop_an_idle_step_is_an_error(xut: XeetUnittest, probe):
+    #  A step that didn't start, and fails to be stopped, breaks the contract of stopping
+    xut.add_test(TEST0, run=[_probe_desc("hard", grace=0.3), _probe_desc("soft_raises")], save=True)
+    collector = _collect_errors(xut)
+    thread, _ = _interrupt_when_started(xut, 1)
+    _run(xut)
+    assert probe.instances[1].calls == [False]
+    assert len(collector.errors) == 1
+    assert "plugin soft stop bug" in collector.errors[0][1]
 
 
 def test_failed_hard_stop(xut: XeetUnittest, probe):
