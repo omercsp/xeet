@@ -77,7 +77,8 @@ def xrun() -> int:
         log_info(f"running command '{args.subparsers_name}'")
         log_info(f"CWD is '{os.getcwd()}'")
         if cmd_name == XeetCliCmds.Run:
-            return actions.run_tests(args.conf, _run_settings(args), _display_settings(args))
+            return actions.run_tests(args.conf, _run_settings(args), _display_settings(args),
+                                     args.junit)
         if cmd_name == XeetCliCmds.ListTests:
             criteria = _tests_criteria(args, args.all, not args.no_matrix_tests,
                                        args.show_permutations_tests)
