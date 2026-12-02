@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='utf-8'?>
+<testsuites name="xeet" tests="8" failures="2" errors="2" time="X.XXX">
+  <testsuite name="xeet[p0]" timestamp="TIMESTAMP" tests="4" failures="1" errors="1" skipped="1" time="X.XXX">
+    <properties>
+      <property name="matrix.lane" value="a" />
+    </properties>
+    <testcase name="001_pass" classname="xeet_junit[p0]" time="X.XXX" />
+    <testcase name="002_fail_with_output" classname="xeet_junit[p0]" time="X.XXX">
+      <failure type="Failed" message="Run step #0 failed: return code 3 not in allowed return codes (0)">Run step #0 failed: return code 3 not in allowed return codes (0)
+stdout tail:
+------
+out line
+------
+stderr tail:
+------
+err text
+------</failure>
+      <system-out>Run step #0 (exec)
+Output directory: __XEET_ROOT__/testbed/xeet_out/408_junit/p0/002_fail_with_output/stp0
+--- stdout tail ---
+out line</system-out>
+      <system-err>err text</system-err>
+    </testcase>
+    <testcase name="003_skipped" classname="xeet_junit[p0]" time="X.XXX">
+      <skipped message="skipped on purpose" />
+    </testcase>
+    <testcase name="004_pre_run_error" classname="xeet_junit[p0]" time="X.XXX">
+      <error type="Pre-test error" message="Pre-run step #0 failed: return code 1 not in allowed return codes (0)">Pre-run step #0 failed: return code 1 not in allowed return codes (0)
+empty output</error>
+      <system-out>Pre-run step #0 (exec)
+Output directory: __XEET_ROOT__/testbed/xeet_out/408_junit/p0/004_pre_run_error/pre0</system-out>
+    </testcase>
+  </testsuite>
+  <testsuite name="xeet[p1]" timestamp="TIMESTAMP" tests="4" failures="1" errors="1" skipped="1" time="X.XXX">
+    <properties>
+      <property name="matrix.lane" value="b" />
+    </properties>
+    <testcase name="001_pass" classname="xeet_junit[p1]" time="X.XXX" />
+    <testcase name="002_fail_with_output" classname="xeet_junit[p1]" time="X.XXX">
+      <failure type="Failed" message="Run step #0 failed: return code 3 not in allowed return codes (0)">Run step #0 failed: return code 3 not in allowed return codes (0)
+stdout tail:
+------
+out line
+------
+stderr tail:
+------
+err text
+------</failure>
+      <system-out>Run step #0 (exec)
+Output directory: __XEET_ROOT__/testbed/xeet_out/408_junit/p1/002_fail_with_output/stp0
+--- stdout tail ---
+out line</system-out>
+      <system-err>err text</system-err>
+    </testcase>
+    <testcase name="003_skipped" classname="xeet_junit[p1]" time="X.XXX">
+      <skipped message="skipped on purpose" />
+    </testcase>
+    <testcase name="004_pre_run_error" classname="xeet_junit[p1]" time="X.XXX">
+      <error type="Pre-test error" message="Pre-run step #0 failed: return code 1 not in allowed return codes (0)">Pre-run step #0 failed: return code 1 not in allowed return codes (0)
+empty output</error>
+      <system-out>Pre-run step #0 (exec)
+Output directory: __XEET_ROOT__/testbed/xeet_out/408_junit/p1/004_pre_run_error/pre0</system-out>
+    </testcase>
+  </testsuite>
+</testsuites>
