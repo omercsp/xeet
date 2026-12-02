@@ -72,6 +72,7 @@ class TestSecondaryStatus(Enum):
     UnexpectedPass = auto()
     ExpectedFail = auto()
     FixtureErr = auto()
+    Aborted = auto()
 
 
 _STATUS_TEXT = {
@@ -92,6 +93,7 @@ _SUB_STATUS_TEXT = {
     TestSecondaryStatus.ExpectedFail: "Expected failure",
     TestSecondaryStatus.UnexpectedPass: "Unexpected pass",
     TestSecondaryStatus.FixtureErr: "Fixture error",
+    TestSecondaryStatus.Aborted: "Aborted",
 }
 
 
@@ -165,7 +167,8 @@ class TestResult(MeasuredResult):
             ret = self.pre_run_res.error_summary()
         elif self.status.primary == TestPrimaryStatus.Skipped or \
                 self.status.secondary == TestSecondaryStatus.InitErr or \
-                self.status.secondary == TestSecondaryStatus.FixtureErr:
+                self.status.secondary == TestSecondaryStatus.FixtureErr or \
+                self.status.secondary == TestSecondaryStatus.Aborted:
             ret = self.status_reason
         elif self.status.primary == TestPrimaryStatus.Failed or \
                 self.status.primary == TestPrimaryStatus.NotRun:
@@ -323,6 +326,7 @@ class RunResult(MeasuredResult):
         self.iter_results = [IterationResult(i) for i in range(iterations)]
         self.mtrx_count: int = matrix_count
         self.criteria = criteria
+        self.abort_reason = ""  # set if the run was aborted
 
     @property
     def failed_tests(self) -> bool:

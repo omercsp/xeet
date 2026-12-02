@@ -359,6 +359,8 @@ class ConsolePrinter(LockableEventReporter):
         pr_info(f"Threads used per iteration: {self.threads}")
         detailed = self.display.detailed_summary and not show_iteration_summary
         self._summarize_result_names(total_summary, detailed, self.run_res.duration)
+        if self.run_res.abort_reason:
+            pr_warn(f"NOTICE: run aborted - {self.run_res.abort_reason}\n")
         self._summarize_teardowns()
 
     def _summarize_teardowns(self) -> None:
