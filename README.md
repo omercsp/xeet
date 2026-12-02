@@ -13,7 +13,7 @@
 - **Phased Test Execution**:
   - `pre_run` — Setup steps that stop on failure.
   - `run` — Main test execution with expected exit codes, timeouts, and output verification.
-  - `post_run` — Cleanup and tear-down steps that execute even if main steps fail.
+  - `post_run` — Cleanup and tear-down steps that execute even if main steps fail or the test is stopped.
 - **Dual Inheritance Model**:
   - **Test Inheritance**: Re-use and extend base test definitions (`prepend`, `append`, or `replace` steps).
   - **Step Inheritance**: Reference reusable step definitions via JSONPath (`settings.common_steps.*`).
@@ -176,7 +176,7 @@ A list of test descriptors.
 | `fixtures` | `list[string]` | Names of the fixtures (defined under `settings.fixtures`) the test requires. |
 | `pre_run` | `list[step]` | Setup steps executed before the main phase. |
 | `run` | `list[step]` | Main test steps. |
-| `post_run` | `list[step]` | Tear-down steps executed after the main phase. |
+| `post_run` | `list[step]` | Tear-down steps executed after the main phase, also if the test failed or was stopped. |
 | `skip` | `boolean` | If `true`, marks the test to be skipped. |
 | `skip_reason` | `string` | Reason displayed when skipped. |
 | `expected_failure` | `boolean` | Inverts result (passes if execution fails, fails if it passes). |
@@ -608,6 +608,7 @@ xeet run -O /path/to/artifacts
 ### Interrupting a Run
 
 - The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
+- A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. Nothing interrupts a `post_run` step, so setting a `timeout` on them is recommended.
 
 ### Inspecting Suites & Tests
 
