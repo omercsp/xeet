@@ -235,7 +235,8 @@ the (filtered) captured output against golden files.
   for exercising `*_inheritance` modes; `xeet.yaml` — the ~31 inner tests
   covering pass/fail/skip/phases/inheritance; `xeet_debug.yaml` — tests for
   `--debug` live output tailing; `xeet_fixtures.yaml` — fixtures setup,
-  teardown and failure scenarios (outer tests `4xx_*`).
+  teardown and failure scenarios (outer tests `4xx_*`); `xeet_junit.yaml` — a
+  mix of results for the JUnit report (`408_*`, `409_*`).
 - Golden files live in `tests/xeet.expected/` (tracked); actual runs land
   in `tests/xeet.out/` (gitignored). `output_filters` on the outer steps
   scrub `{XEET_ROOT}` -> `__XEET_ROOT__` and durations -> `X.XXXs` for

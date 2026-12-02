@@ -1,0 +1,21 @@
+include: [xeet_base.yaml]
+matrix:
+  lane: [a, b]
+tests:
+  - name: 001_pass
+    run:
+      - cmd: "{echo_cmd} all good"
+  - name: 002_fail_with_output
+    run:
+      - cmd: "python {scripts_dir}/emit.py 3 6f7574206c696e65 6572722074657874"
+        output_behavior: split
+  - name: 003_skipped
+    skip: true
+    skip_reason: skipped on purpose
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 004_pre_run_error
+    pre_run:
+      - base: settings.common_steps._false
+    run:
+      - cmd: "{echo_cmd} never"
