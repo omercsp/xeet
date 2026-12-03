@@ -14,7 +14,7 @@ from .events import EventNotifier
 from xeet import XeetException
 from xeet.log import log_info, log_error
 from threading import Thread, Event, Condition, RLock
-from signal import signal, SIGINT
+from signal import signal, SIGINT, SIGTERM
 from functools import cache, cached_property
 from typing import Callable
 from random import shuffle
@@ -292,6 +292,7 @@ class _XeetDriver:
         self.rti.notifier.on_run_start(run_res, tests, self.matrix, self.threads,
                                        [f.name for f in self.run_fixtures])
         prev_handler = signal(SIGINT, self._stop_runners)
+        prev_term_handler = signal(SIGTERM, self._term_runners)
         completed = False
         try:
             for iter_n in range(self.rti.iterations):
@@ -303,6 +304,7 @@ class _XeetDriver:
             #  The stop sequences work on this run's tests, don't let them go on into another run
             self._join_stoppers()
             signal(SIGINT, prev_handler)
+            signal(SIGTERM, prev_term_handler)
             if self.abort.is_set():
                 self._add_aborted_results(run_res, tests, run_settings.criteria)
             run_res.set_end_time()
@@ -508,15 +510,30 @@ class _XeetDriver:
 
     #  The first interrupt stops the tests and the fixture setup in progress, then the activated
     #  fixtures are torn down. Another interrupt during the teardowns skips the remaining ones.
+    #  The SIGINT handler
     def _stop_runners(self, *_, **__) -> None:
-        if not self.abort.set("Interrupted by user"):
+        self._interrupt("Interrupted by user")
+
+    #  The SIGTERM handler, e.g. of a CI system ending a run that took too long
+    def _term_runners(self, *_, **__) -> None:
+        self._interrupt("Terminated by SIGTERM")
+
+    #  The first interrupt aborts the run, and the next ones skip the teardowns
+    def _interrupt(self, reason: str) -> None:
+        if not self._request_abort(reason):
             self._skip_teardowns()
-            return
+
+    #  Requests the run to abort, and the tests and the fixture setup in progress to stop. Returns
+    #  False if the run was already aborted.
+    def _request_abort(self, reason: str) -> bool:
+        if not self.abort.set(reason):
+            return False
         self.pool.stop()
         targets: list[StopTarget] = [runner.test for runner in self.runners if runner.test]
         if self.curr_fixture and not self.in_teardowns:
             targets.append(self.curr_fixture)
         self._stop_targets(targets)
+        return True
 
     def _skip_teardowns(self) -> None:
         if not self.in_teardowns or self.skip_teardowns:
