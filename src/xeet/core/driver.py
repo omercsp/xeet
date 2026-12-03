@@ -13,7 +13,7 @@ from pydantic import ValidationError
 from .events import EventNotifier
 from xeet import XeetException
 from xeet.log import log_info, log_error
-from threading import Thread, Event, Condition, RLock
+from threading import Thread, Event, Condition, RLock, Timer
 from signal import signal, SIGINT, SIGTERM
 from functools import cache, cached_property
 from typing import Callable
@@ -293,6 +293,7 @@ class _XeetDriver:
                                        [f.name for f in self.run_fixtures])
         prev_handler = signal(SIGINT, self._stop_runners)
         prev_term_handler = signal(SIGTERM, self._term_runners)
+        deadline_timer = self._start_deadline_timer(run_settings.deadline)
         completed = False
         try:
             for iter_n in range(self.rti.iterations):
@@ -301,6 +302,9 @@ class _XeetDriver:
                 self._run_iter(run_res.iter_results[iter_n], run_settings)
             completed = True
         finally:
+            if deadline_timer:
+                deadline_timer.cancel()
+                deadline_timer.join()
             #  The stop sequences work on this run's tests, don't let them go on into another run
             self._join_stoppers()
             signal(SIGINT, prev_handler)
@@ -534,6 +538,15 @@ class _XeetDriver:
             targets.append(self.curr_fixture)
         self._stop_targets(targets)
         return True
+
+    def _start_deadline_timer(self, deadline: float | None) -> Timer | None:
+        if deadline is None:
+            return None
+        reason = f"Deadline of {deadline:g} seconds reached"
+        timer = Timer(deadline, self._request_abort, args=[reason])
+        timer.daemon = True
+        timer.start()
+        return timer
 
     def _skip_teardowns(self) -> None:
         if not self.in_teardowns or self.skip_teardowns:
