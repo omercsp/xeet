@@ -29,6 +29,16 @@ _ABORTED_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted
 _TEST_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.TestErr)
 
 
+#  A test that failed, or that couldn't run for a reason of its own, as opposed to one that was
+#  skipped, stopped or aborted
+def _failed(test_res: TestResult) -> bool:
+    status = test_res.status
+    if status.primary == TestPrimaryStatus.Failed:
+        return True
+    return status.primary == TestPrimaryStatus.NotRun and \
+        status.secondary not in (TestSecondaryStatus.Stopped, TestSecondaryStatus.Aborted)
+
+
 #  A run wide abort request, shared by the driver, the tests pool and the runners. The first
 #  request wins, and its reason is kept. The lock is reentrant since set() can be called from a
 #  signal handler, which may interrupt another set() call on the main thread.
@@ -63,6 +73,8 @@ class _TestsPool:
         self.info: Callable = log_info
         #  Tests that can't run because a fixture they require failed, mapped to the reason
         self.blocked: dict[str, str] = {}
+        #  Called by the runners with every test that failed
+        self.on_failure: Callable[[Test], None] | None = None
 
     #  Wakes up runners waiting for a test. Must be called after the abort was set.
     def stop(self) -> None:
@@ -186,7 +198,9 @@ class _TestRunner(Thread):
             self.mtrx_res.add_test_result(self.test.name, test_res)
             self.notifier.on_test_end(test_res)
             #  The runner has no test now, for a stop to target
-            self.test = None
+            test, self.test = self.test, None
+            if _failed(test_res) and self.pool.on_failure:
+                self.pool.on_failure(test)
 
     def _run_test(self) -> TestResult:
         assert self.test is not None
@@ -233,6 +247,9 @@ class _XeetDriver:
         self.stoppers: list[Thread] = []  # Threads waiting for stopped steps to end
         #  Reentrant, as a signal handler can interrupt the thread that holds it
         self._stoppers_lock = RLock()
+        self.fail_fast = False
+        self._stop_lock = RLock()
+        self._running_stopped = False  # Whether the tests in progress were asked to stop
 
         self.fixtures: dict[str, Fixture] = {}  # Fixtures built so far, by name
         self.run_fixtures: list[Fixture] = []  # Fixtures required by the run, in setup order
@@ -291,6 +308,9 @@ class _XeetDriver:
         self.skip_teardowns = False
         self.abort = _RunAbort()
         self.pool = _TestsPool(tests, run_settings.jobs, self.abort)
+        self.pool.on_failure = self._on_test_failure
+        self.fail_fast = run_settings.fail_fast
+        self._running_stopped = False
         self.threads = run_settings.jobs
         self.runners: list[_TestRunner] = []
         self.stoppers = []
@@ -497,6 +517,7 @@ class _XeetDriver:
 
             mtrx_res.set_start_time()
             activated: list[tuple[Fixture, FixtureResult]] = []
+            self._running_stopped = False
             try:
                 self.runners = []
                 self._setup_fixtures(mtrx_res, activated)
@@ -528,17 +549,31 @@ class _XeetDriver:
     def _term_runners(self, *_, **__) -> None:
         self._interrupt("Terminated by SIGTERM")
 
-    #  The first interrupt aborts the run, and the next ones skip the teardowns
+    #  The first interrupt aborts the run, and stops the tests in progress. The next one skips the
+    #  teardowns. If the run was aborted without stopping them, e.g. on the first failure, the
+    #  first interrupt stops them.
     def _interrupt(self, reason: str) -> None:
-        if not self._request_abort(reason):
+        if self._request_abort(reason):
+            return
+        if not self._stop_running():
             self._skip_teardowns()
 
-    #  Requests the run to abort, and the tests and the fixture setup in progress to stop. Returns
-    #  False if the run was already aborted.
-    def _request_abort(self, reason: str) -> bool:
+    #  Requests the run to abort. Returns False if it was already aborted.
+    def _request_abort(self, reason: str, stop_running: bool = True) -> bool:
         if not self.abort.set(reason):
             return False
         self.pool.stop()
+        if stop_running:
+            self._stop_running()
+        return True
+
+    #  Asks the tests and the fixture setup in progress to stop, once for a matrix permutation.
+    #  Returns False if they were already asked to.
+    def _stop_running(self) -> bool:
+        with self._stop_lock:
+            if self._running_stopped:
+                return False
+            self._running_stopped = True
         targets: list[StopTarget] = []
         for runner in self.runners:
             test = runner.test  # Cleared by the runner when the test ends
@@ -548,6 +583,13 @@ class _XeetDriver:
             targets.append(self.curr_fixture)
         self._stop_targets(targets)
         return True
+
+    #  Called, on a runner's thread, for every test that failed. Tests in progress on the other
+    #  threads are left to end when the run stops on the first failure, as they were started.
+    def _on_test_failure(self, test: Test) -> None:
+        if self.fail_fast:
+            self._request_abort(f"Stopped on the first failure, test '{test.name}'",
+                                stop_running=False)
 
     def _start_deadline_timer(self, deadline: float | None) -> Timer | None:
         if deadline is None:

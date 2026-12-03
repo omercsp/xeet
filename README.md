@@ -650,7 +650,18 @@ xeet run --junit results.xml
 
 # Abort the run after 5 minutes, ending it with its results
 xeet run --deadline 300
+
+# Don't start tests after a test failed
+xeet run -x
 ```
+
+### Stopping on Failure
+
+A test failed if it ended `Failed`, or `Not run` for a reason of its own, such as a `pre_run` error, an initialization error or a failed fixture. Skipped, stopped and aborted tests didn't fail, and neither did a test that failed as expected (`expected_failure`).
+
+- `-x`, `--fail-fast`: once a test failed, no new test, matrix permutation or iteration is started. Tests that are already running on other threads (`-j`) are left to end, and `Ctrl-C` stops them. The tests that were never started are reported as `Not run` / `Aborted`, as in an interrupted run, and a notice says which test stopped the run.
+
+The exit code is `3` if tests were left unstarted, as a test failed and others were not run, and `1` if there were none (see [Exit Codes](#exit-codes)).
 
 ### Interrupting a Run
 
@@ -702,7 +713,7 @@ xeet dump config -p "settings.common_steps"
 
 - `0` — All selected tests ran and passed.
 - `1` — One or more tests failed.
-- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted or reached its deadline).
+- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted, reached its deadline or stopped on a failure).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
 - `255` — `xeet` itself failed, e.g. on an invalid configuration, or a JUnit file that can't be written.
 
