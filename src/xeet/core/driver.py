@@ -153,10 +153,13 @@ class _TestRunner(Thread):
             if self.pool.abort.is_set():
                 self.info(f"stopping")
                 break
-            self.test = self.pool.next_test(self.info)
-            if self.test is None:
+            test = self.pool.next_test(self.info)
+            if test is None:
                 self.info("No more tests, goodbye")
                 break
+            #  A stop of the test in an earlier matrix permutation doesn't apply to this one
+            test.reset_stop()
+            self.test = test
             #  An abort requested after the test was handed out may have missed it, as it
             #  wasn't yet assigned to the runner.
             if self.pool.abort.is_set():
@@ -182,6 +185,8 @@ class _TestRunner(Thread):
 
             self.mtrx_res.add_test_result(self.test.name, test_res)
             self.notifier.on_test_end(test_res)
+            #  The runner has no test now, for a stop to target
+            self.test = None
 
     def _run_test(self) -> TestResult:
         assert self.test is not None
@@ -534,7 +539,11 @@ class _XeetDriver:
         if not self.abort.set(reason):
             return False
         self.pool.stop()
-        targets: list[StopTarget] = [runner.test for runner in self.runners if runner.test]
+        targets: list[StopTarget] = []
+        for runner in self.runners:
+            test = runner.test  # Cleared by the runner when the test ends
+            if test:
+                targets.append(test)
         if self.curr_fixture and not self.in_teardowns:
             targets.append(self.curr_fixture)
         self._stop_targets(targets)

@@ -533,6 +533,14 @@ class Test:
         self.pre_phase.stop()
         self.main_phase.stop()
 
+    #  Tests are reused by every matrix permutation and iteration, and a stop of one doesn't apply
+    #  to the next
+    def reset_stop(self) -> None:
+        self.stop_requested = False
+        for phase in (self.pre_phase, self.main_phase, self.post_phase):
+            for step in phase.steps:
+                step.reset_stop()
+
     def running_steps(self) -> list[Step]:
         return self.pre_phase.running_steps() + self.main_phase.running_steps()
 
