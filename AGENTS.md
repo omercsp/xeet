@@ -96,6 +96,10 @@ Run control (`core/driver.py`):
   callback can't abort the next run. Anything else that must end a run
   early should request the same abort (with a reason), not add another
   flag.
+- A failed test can end the run early (`_XeetDriver._on_test_failure`, called
+  by the runners): `--fail-fast` requests the abort without stopping the
+  tests in progress, which end on their own, unless an interrupt stops them
+  (`_stop_running` asks them once per matrix permutation).
 - `Test` and `Step` objects are reused by every permutation and iteration,
   so a runner resets a test's stop (`Test.reset_stop`) when it takes it, and
   drops its reference to it when it ends, so no stop reaches a test that

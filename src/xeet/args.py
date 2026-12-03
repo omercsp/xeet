@@ -231,6 +231,8 @@ def parse_arguments() -> Args:
                             help='write the results to FILE as JUnit XML')
     run_parser.add_argument('--deadline', metavar='SECONDS', type=_positive_float_checker,
                             default=None, help='abort the run after SECONDS')
+    run_parser.add_argument('-x', '--fail-fast', action='store_true', default=False,
+                            help='do not start tests after a test failed')
 
     mtrx_args_parser = argparse.ArgumentParser(add_help=False)
     mtrx_args_parser.add_argument('--no-matrix-tests', action='store_true', default=False,
