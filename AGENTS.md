@@ -91,8 +91,11 @@ Run control (`core/driver.py`):
   matrix permutation or iteration is started. The SIGINT and SIGTERM
   handlers (`_stop_runners`, `_term_runners`) call it through `_interrupt`:
   only the first interrupt requests the abort, the next ones skip the
-  teardowns. Anything else that must end a run early should request the
-  same abort (with a reason), not add another flag.
+  teardowns. `--deadline` is a `Timer` that calls it, without the
+  skipping; the run cancels and joins it on the way out, so a late
+  callback can't abort the next run. Anything else that must end a run
+  early should request the same abort (with a reason), not add another
+  flag.
 - Stopping is two-phase (`core/stopper.py:StopSequence`): all the running
   steps are asked to stop at once (a soft stop, which never waits, so it is
   fine in a signal handler); then a coordinator thread (not the handler: a

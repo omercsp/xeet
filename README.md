@@ -608,12 +608,16 @@ xeet run -O /path/to/artifacts
 
 # Write the results as JUnit XML
 xeet run --junit results.xml
+
+# Abort the run after 5 minutes, ending it with its results
+xeet run --deadline 300
 ```
 
 ### Interrupting a Run
 
 - The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
 - `SIGTERM`, e.g. from a CI system that ends a run that took too long, is handled like the first `Ctrl-C`: the run ends with its summary, its fixtures are torn down and its results are written (see `--junit`), instead of being killed with nothing. A second `SIGINT` or `SIGTERM` during the teardowns acts like the second `Ctrl-C` (see [Fixtures](#fixtures-setup--teardown)).
+- `--deadline SECONDS` aborts the run in the same way once SECONDS passed since it started, after the configuration was loaded. Use it to end the run with its results before an outer time limit does it. The deadline covers the whole run, including the fixture teardowns, so set it below the outer limit with a margin for them. The notice at the end of the run says that the deadline was reached.
 - A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. Nothing interrupts a `post_run` step, so setting a `timeout` on them is recommended.
 - Tests that were never started are reported as `Not run` / `Aborted`, in the current matrix permutation and in the permutations and iterations that weren't started. The summary lists them, and a notice says the run was aborted. They count as tests that didn't run in the exit code (see [Exit Codes](#exit-codes)).
 
@@ -659,7 +663,7 @@ xeet dump config -p "settings.common_steps"
 
 - `0` — All selected tests ran and passed.
 - `1` — One or more tests failed.
-- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted).
+- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted or reached its deadline).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
 - `255` — `xeet` itself failed, e.g. on an invalid configuration, or a JUnit file that can't be written.
 
