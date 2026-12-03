@@ -54,6 +54,8 @@ class TestModel(BaseModel):
     run: list[Any] = Field(default_factory=list)
     post_run: list[Any] = Field(default_factory=list)
     expected_failure: bool = False
+    #  If the test fails, the tests of the matrix permutation that didn't start are not run
+    abort_on_failure: bool = False
     skip: bool = False
     skip_reason: str = _EMPTY_STR
     var_map: XeetVarsModel = Field(default_factory=XeetVarsModel,
@@ -161,6 +163,9 @@ class TestModel(BaseModel):
 
     def fixture_list(self) -> list[str]:
         return self._inherited_value("fixtures")
+
+    def aborts_on_failure(self) -> bool:
+        return self._inherited_value("abort_on_failure")
 
     def matrix_permutations(self) -> list["TestModel"]:
         models = []

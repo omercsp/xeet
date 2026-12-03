@@ -75,6 +75,11 @@ class _TestsPool:
         #  Called by the runners with every test that failed
         self.on_failure: Callable[[Test], None] | None = None
 
+    #  No more tests are handed out after the run, or the matrix permutation, was aborted
+    @property
+    def aborted(self) -> bool:
+        return self.abort.is_set() or self.prmttn_abort.is_set()
+
     #  Wakes up runners waiting for a test. Must be called after the abort was set.
     def stop(self) -> None:
         with self.condition:
@@ -84,7 +89,7 @@ class _TestsPool:
         self.info = info
         with self.condition:
             while True:
-                if self.abort.is_set():
+                if self.aborted:
                     return None
                 test, busy = self._next_test()
                 if busy:
@@ -140,6 +145,7 @@ class _TestsPool:
             self._tests.insert(self.threads, test)
 
     def reset(self, randomize: bool) -> None:
+        self.prmttn_abort = _RunAbort()
         self._tests = self._base_tests.copy()
         if randomize:
             shuffle(self._tests)
@@ -161,7 +167,7 @@ class _TestRunner(Thread):
 
     def run(self) -> None:
         while True:
-            if self.pool.abort.is_set():
+            if self.pool.aborted:
                 self.info(f"stopping")
                 break
             test = self.pool.next_test(self.info)
@@ -173,7 +179,7 @@ class _TestRunner(Thread):
             self.test = test
             #  An abort requested after the test was handed out may have missed it, as it
             #  wasn't yet assigned to the runner.
-            if self.pool.abort.is_set():
+            if self.pool.aborted:
                 self.info(f"aborted before starting test '{self.test.name}'")
                 self.pool.release_test(self.test)
                 break
@@ -246,6 +252,7 @@ class _XeetDriver:
         self.stoppers: list[Thread] = []  # Threads waiting for stopped steps to end
         #  Reentrant, as a signal handler can interrupt the thread that holds it
         self._stoppers_lock = RLock()
+        self.selected_tests: list[Test] = []  # The tests of the current run
         self.fail_fast = False
         self._stop_lock = RLock()
         self._running_stopped = False  # Whether the tests in progress were asked to stop
@@ -308,6 +315,7 @@ class _XeetDriver:
         self.abort = _RunAbort()
         self.pool = _TestsPool(tests, run_settings.jobs, self.abort)
         self.pool.on_failure = self._on_test_failure
+        self.selected_tests = tests
         self.fail_fast = run_settings.fail_fast
         self._running_stopped = False
         self.threads = run_settings.jobs
@@ -526,6 +534,8 @@ class _XeetDriver:
                     runner.start()
                 for runner in self.runners:
                     runner.join()
+                if self.pool.prmttn_abort.is_set():
+                    self._add_prmttn_aborted_results(mtrx_res)
             finally:
                 self._teardown_fixtures(activated)
             mtrx_res.set_end_time()
@@ -566,6 +576,15 @@ class _XeetDriver:
             self._stop_running()
         return True
 
+    #  Requests the current matrix permutation to abort, stopping its tests in progress. Returns
+    #  False if it was already aborted.
+    def _request_prmttn_abort(self, reason: str) -> bool:
+        if not self.pool.prmttn_abort.set(reason):
+            return False
+        self.pool.stop()
+        self._stop_running()
+        return True
+
     #  Asks the tests and the fixture setup in progress to stop, once for a matrix permutation.
     #  Returns False if they were already asked to.
     def _stop_running(self) -> bool:
@@ -589,6 +608,18 @@ class _XeetDriver:
         if self.fail_fast:
             self._request_abort(f"Stopped on the first failure, test '{test.name}'",
                                 stop_running=False)
+            return
+        if test.model.aborts_on_failure():
+            self._request_prmttn_abort(f"Test '{test.name}' failed, and is set to abort on failure")
+
+    #  The tests of an aborted matrix permutation that never started are reported as not run
+    def _add_prmttn_aborted_results(self, mtrx_res: MtrxResult) -> None:
+        reason = self.pool.prmttn_abort.reason
+        mtrx_res.abort_reason = reason
+        for test in self.selected_tests:
+            if test.name not in mtrx_res.results:
+                mtrx_res.add_test_result(
+                    test.name, TestResult(test=test, status=_ABORTED_STTS, status_reason=reason))
 
     def _start_deadline_timer(self, deadline: float | None) -> Timer | None:
         if deadline is None:
