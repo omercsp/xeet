@@ -63,6 +63,7 @@ class XeetRunSettings:
     jobs: int = 1
     randomize: bool = False
     fixtures: bool = True  # If False, fixtures setups and teardowns aren't executed
+    deadline: float | None = None  # Seconds from the start of the run, after which it is aborted
 
 
 _UNINITIALIZED = "#UNINITIALIZED#"
