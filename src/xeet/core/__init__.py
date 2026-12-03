@@ -64,6 +64,7 @@ class XeetRunSettings:
     randomize: bool = False
     fixtures: bool = True  # If False, fixtures setups and teardowns aren't executed
     deadline: float | None = None  # Seconds from the start of the run, after which it is aborted
+    fail_fast: bool = False  # If True, no test is started after a test failed
 
 
 _UNINITIALIZED = "#UNINITIALIZED#"
