@@ -1,0 +1,14 @@
+include: [xeet_base.yaml]
+matrix:
+  rc: [1, 0]
+tests:
+  - name: 001_canary
+    abort_on_failure: true
+    run:
+      - cmd: "{rc_cmd} {rc}"
+  - name: 002_after
+    run:
+      - cmd: "{echo_cmd} after"
+  - name: 003_after
+    run:
+      - cmd: "{echo_cmd} after"
