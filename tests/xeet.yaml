@@ -14,6 +14,8 @@ variables:
   fixtures_run_cmd: '{run_base_cmd} -c testbed/xeet_fixtures.yaml'
   junit_run_cmd: '{run_base_cmd} -c testbed/xeet_junit.yaml'
   deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_deadline.yaml'
+  stop_early_run_cmd: '{run_base_cmd} -c testbed/xeet_stop_early.yaml'
+  stop_early_info_cmd: '{base_cmd} info -c testbed/xeet_stop_early.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -330,3 +332,19 @@ tests:
       - cmd: '{deadline_run_cmd} --deadline 2'
         base: settings.base_test_step
         allowed_rc: [2]
+  - name: 411_abort_on_failure
+    short_desc: A failing test that aborts on failure only aborts its matrix permutation
+    groups: [abort, run]
+    run:
+      - cmd: '{stop_early_run_cmd}'
+        base: settings.base_test_step
+        allowed_rc: [3]
+      - cmd: '{stop_early_info_cmd} -t 001_canary'
+        base: settings.base_test_step
+  - name: 412_fail_fast
+    short_desc: Fail fast stops the whole run after the first failure
+    groups: [abort, run]
+    run:
+      - cmd: '{stop_early_run_cmd} -x'
+        base: settings.base_test_step
+        allowed_rc: [3]

@@ -1,0 +1,29 @@
+
+Starting Xeet
+=============
+Running tests: 001_canary, 002_after, 003_after
+
+
+Matrix permutation #0
+001_canary                                   [Failed]
+Run step #0 failed: return code 1 not in allowed return codes (0)
+empty output
+
+
+Matrix permutation #1
+001_canary                                   [Passed]
+002_after                                    [Passed]
+003_after                                    [Passed]
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Aborted (2): 002_after, 003_after
+Failed (1): 001_canary
+Passed (3): 001_canary, 002_after, 003_after
+Duration: X.XXXs
+
+NOTICE: matrix permutation #0 aborted - Test '001_canary' failed, and is set to abort on failure
+
