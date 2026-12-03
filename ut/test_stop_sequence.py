@@ -3,6 +3,7 @@ from ut.ut_dummy_defs import *
 from ut import ut_exec_defs
 from ut.ut_exec_defs import gen_exec_step_desc
 from xeet.core.api import XeetRunSettings
+from xeet.core.driver import _XeetDriver
 from xeet.core.events import EventReporter
 from xeet.core.result import TestStatus, TestPrimaryStatus, TestSecondaryStatus, RunResult
 from xeet.core.step import Step, StepModel
@@ -17,6 +18,7 @@ import os
 #  Safety timeout for everything that waits, so that a bug fails a test instead of hanging it
 _WAIT = 10
 _STOPPED = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Stopped)
+_ABORTED = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted)
 _F0 = "f0"
 _interrupt_threads: list[Thread] = []
 
@@ -331,3 +333,87 @@ def test_exec_step_stop(xut: XeetUnittest, ignore_term: bool):
     else:
         #  The soft stop (SIGTERM) ends it without waiting for the grace period
         assert elapsed < 0.65
+
+
+def _live_timers() -> list[threading.Timer]:
+    return [t for t in threading.enumerate() if isinstance(t, threading.Timer)]
+
+
+def test_deadline_stops_the_run(xut: XeetUnittest, probe):
+    xut.add_test(TEST0, run=[_probe_desc("soft")], post_run=[DUMMY_OK_STEP_DESC])
+    xut.add_test(TEST1, run=[DUMMY_OK_STEP_DESC], save=True)
+    start = monotonic()
+    run_res = _run(xut, deadline=0.3)
+    elapsed = monotonic() - start
+    #  The running test is stopped as by an interrupt, and the one that didn't start is aborted
+    assert _status(run_res, TEST0) == _STOPPED
+    assert _status(run_res, TEST1) == _ABORTED
+    assert run_res.abort_reason == "Deadline of 0.3 seconds reached"
+    assert probe.instances[0].calls == [False]
+    assert 0.3 <= elapsed < 2
+    assert not _live_timers()
+
+
+def test_deadline_not_reached(xut: XeetUnittest, probe):
+    xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], save=True)
+    run_res = _run(xut, deadline=60)
+    assert _status(run_res) == PASSED_TEST_STTS
+    assert not run_res.abort_reason
+    #  The timer doesn't outlive the run, or it could abort a later one
+    assert not _live_timers()
+
+
+def test_deadline_tears_down_fixtures(xut: XeetUnittest, probe):
+    xut.add_fixture(_F0, setup=[DUMMY_OK_STEP_DESC], teardown=[DUMMY_OK_STEP_DESC])
+    xut.add_test(TEST0, run=[_probe_desc("soft")], fixtures=[_F0], save=True)
+    run_res = _run(xut, deadline=0.3)
+    assert _status(run_res) == _STOPPED
+    fixture_res = run_res.iter_results[0].mtrx_results[0].fixture_result(_F0)
+    assert fixture_res is not None
+    assert len(fixture_res.teardown_res.steps_results) == 1
+    assert fixture_res.teardown_res.completed and not fixture_res.teardown_res.failed
+
+
+def test_deadline_during_fixture_setup(xut: XeetUnittest, probe):
+    xut.add_fixture(_F0, setup=[_probe_desc("soft")], teardown=[DUMMY_OK_STEP_DESC])
+    xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], fixtures=[_F0], save=True)
+    run_res = _run(xut, deadline=0.3)
+    #  The setup is stopped, the fixture torn down, and the test never starts
+    assert _status(run_res) == _ABORTED
+    assert run_res.abort_reason == "Deadline of 0.3 seconds reached"
+    assert probe.instances[0].calls == [False]
+    fixture_res = run_res.iter_results[0].mtrx_results[0].fixture_result(_F0)
+    assert fixture_res is not None
+    assert fixture_res.setup_status != TestPrimaryStatus.Passed
+    assert fixture_res.teardown_res.steps_results
+
+
+def test_deadline_callback_ends_with_the_run(xut: XeetUnittest, probe, monkeypatch):
+    xut.add_test(TEST0, run=[_probe_desc("soft")], save=True)
+    started, done = Event(), Event()
+    abort_request = _XeetDriver._request_abort
+
+    #  The deadline fires while the test runs, but its callback is slow to end
+    def _slow_request(self, reason: str) -> bool:
+        started.set()
+        sleep(0.3)
+        try:
+            return abort_request(self, reason)
+        finally:
+            done.set()
+
+    monkeypatch.setattr(_XeetDriver, "_request_abort", _slow_request)
+
+    #  The test ends on its own, while the callback is still running
+    def _release() -> None:
+        with _Probe.started:
+            _Probe.started.wait_for(lambda: _Probe.started_count >= 1, _WAIT)
+        started.wait(_WAIT)
+        probe.instances[0].release.set()
+
+    thread = Thread(target=_release, daemon=True)
+    thread.start()
+    _interrupt_threads.append(thread)
+    _run(xut, deadline=0.05)
+    #  A callback that outlives the run could abort the next one
+    assert done.is_set()
