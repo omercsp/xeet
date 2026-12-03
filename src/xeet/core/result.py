@@ -265,6 +265,7 @@ class MtrxResult(MeasuredResult):
         self.status_results_summary: StatusTestsDict = {}
         self.results: dict[str, TestResult] = dict()
         self.fixture_results: list[FixtureResult] = []
+        self.abort_reason = ""  # set if the permutation was aborted before all its tests ran
 
         self.not_run_tests: bool = False
         self.failed_tests: bool = False

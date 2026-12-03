@@ -180,6 +180,7 @@ A list of test descriptors.
 | `skip` | `boolean` | If `true`, marks the test to be skipped. |
 | `skip_reason` | `string` | Reason displayed when skipped. |
 | `expected_failure` | `boolean` | Inverts result (passes if execution fails, fails if it passes). |
+| `abort_on_failure` | `boolean` | If the test fails, its matrix permutation is aborted (see [Stopping on Failure](#stopping-on-failure)). Inherited from the base test if not set. |
 | `inherit_matrix` | `boolean` | `true` | If `false`, do not inherit matrix from base test. |
 | `pre_run_inheritance` | `prepend \| append \| replace` | How inherited `pre_run` steps are combined (default: `replace`). |
 | `run_inheritance` | `prepend \| append \| replace` | How inherited `run` steps are combined (default: `replace`). |
@@ -621,6 +622,7 @@ xeet run -x
 A test failed if it ended `Failed`, or `Not run` for a reason of its own, such as a `pre_run` error, an initialization error or a failed fixture. Skipped, stopped and aborted tests didn't fail, and neither did a test that failed as expected (`expected_failure`).
 
 - `-x`, `--fail-fast`: once a test failed, no new test, matrix permutation or iteration is started. Tests that are already running on other threads (`-j`) are left to end, and `Ctrl-C` stops them. The tests that were never started are reported as `Not run` / `Aborted`, as in an interrupted run, and a notice says which test stopped the run.
+- `abort_on_failure: true`, on a test that tells that the tests after it can't pass, e.g. one that checks that the environment booted: if it fails, its matrix permutation is aborted. Its tests that haven't started are reported as `Not run` / `Aborted`, the ones in progress are stopped, and a notice says why. Every matrix permutation, and every iteration, has an environment of its own (see [Fixtures](#fixtures-setup--teardown)), so the other ones run as usual, each with its own test. With `-x`, the whole run stops, as it does for any failure.
 
 The exit code is `3` if tests were left unstarted, as a test failed and others were not run, and `1` if there were none (see [Exit Codes](#exit-codes)).
 

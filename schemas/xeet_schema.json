@@ -488,6 +488,11 @@
                     "title": "Expected Failure",
                     "type": "boolean"
                 },
+                "abort_on_failure": {
+                    "default": false,
+                    "title": "Abort On Failure",
+                    "type": "boolean"
+                },
                 "skip": {
                     "default": false,
                     "title": "Skip",

@@ -91,6 +91,8 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
         print_val("Groups", ", ".join(test.model.groups))
     if fixtures:
         print_val("Fixtures", fixtures)
+    if test.model.aborts_on_failure():
+        print_val("Abort on failure", yes_no_str(True))
     if test.model.matrix:
         print("Matrix:")
         for k, v in test.model.matrix.items():

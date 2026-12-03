@@ -99,7 +99,12 @@ Run control (`core/driver.py`):
 - A failed test can end the run early (`_XeetDriver._on_test_failure`, called
   by the runners): `--fail-fast` requests the abort without stopping the
   tests in progress, which end on their own, unless an interrupt stops them
-  (`_stop_running` asks them once per matrix permutation).
+  (`_stop_running` asks them once per matrix permutation). A test's
+  `abort_on_failure` aborts only its matrix permutation: `pool.prmttn_abort`,
+  a `_RunAbort` that `pool.reset()` recreates for every permutation, stops
+  the handing out and the tests in progress, and
+  `_add_prmttn_aborted_results` reports the rest as `NotRun/Aborted`, with
+  the reason also in `MtrxResult.abort_reason`.
 - `Test` and `Step` objects are reused by every permutation and iteration,
   so a runner resets a test's stop (`Test.reset_stop`) when it takes it, and
   drops its reference to it when it ends, so no stop reaches a test that
