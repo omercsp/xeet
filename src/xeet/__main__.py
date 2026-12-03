@@ -54,7 +54,8 @@ def _run_settings(args: Args) -> actions.XeetRunSettings:
         debug=args.debug,
         jobs=args.jobs,
         randomize=args.randomize,
-        fixtures=not args.no_fixtures)
+        fixtures=not args.no_fixtures,
+        deadline=args.deadline)
 
 
 def xrun() -> int:

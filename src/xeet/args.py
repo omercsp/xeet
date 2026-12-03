@@ -7,6 +7,7 @@ from .pr import pr_warn
 import xeet.cli as actions
 import argparse
 import argcomplete
+import math
 import os
 
 
@@ -102,6 +103,16 @@ def _non_negative_int_checker(value: str) -> int:
         raise argparse.ArgumentTypeError(
             f"{value} is an invalid positive int value. Must be non-negative.")
     return ivalue
+
+
+def _positive_float_checker(value: str) -> float:
+    try:
+        fvalue = float(value)
+    except ValueError:
+        raise argparse.ArgumentTypeError(f"'{value}' is not a number.")
+    if not math.isfinite(fvalue) or fvalue <= 0:
+        raise argparse.ArgumentTypeError(f"{value} is invalid. Must be a number above zero.")
+    return fvalue
 
 
 def _token_list_complete(all_tokens: set[str], prefix: str) -> list[str]:
@@ -218,6 +229,8 @@ def parse_arguments() -> Args:
                             help='output directory for test results')
     run_parser.add_argument('--junit', metavar='FILE', default=None,
                             help='write the results to FILE as JUnit XML')
+    run_parser.add_argument('--deadline', metavar='SECONDS', type=_positive_float_checker,
+                            default=None, help='abort the run after SECONDS')
 
     mtrx_args_parser = argparse.ArgumentParser(add_help=False)
     mtrx_args_parser.add_argument('--no-matrix-tests', action='store_true', default=False,
