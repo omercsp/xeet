@@ -84,12 +84,14 @@ started as `NotRun/Aborted`) => `3` means both happened.
 
 Run control (`core/driver.py`):
 - One `_RunAbort` per run (an event plus the reason of the first request),
-  shared by `_XeetDriver`, `_TestsPool` and the `_TestRunner` threads. The
-  SIGINT handler (`_XeetDriver._stop_runners`) sets it, wakes runners
-  waiting for resources and asks the tests in progress to stop. Once set,
-  no new test, matrix permutation or iteration is started. Only the first
-  interrupt requests the abort. Anything else that must end a run early
-  should request the same abort (with a reason), not add another flag.
+  shared by `_XeetDriver`, `_TestsPool` and the `_TestRunner` threads.
+  `_XeetDriver._request_abort(reason)` sets it, wakes runners waiting for
+  resources and asks the tests in progress to stop. Once set, no new test,
+  matrix permutation or iteration is started. The SIGINT and SIGTERM
+  handlers (`_stop_runners`, `_term_runners`) call it through `_interrupt`:
+  only the first interrupt requests the abort, the next ones skip the
+  teardowns. Anything else that must end a run early should request the
+  same abort (with a reason), not add another flag.
 - Stopping is two-phase (`core/stopper.py:StopSequence`): all the running
   steps are asked to stop at once (a soft stop, which never waits, so it is
   fine in a signal handler); then a coordinator thread (not the handler: a
@@ -97,10 +99,10 @@ Run control (`core/driver.py`):
   steps still running after their `stop_grace`. The grace periods overlap,
   so stopping N tests takes as long as the slowest, not the sum. Any caller
   that must stop running tests (deadline, timeout) should use it.
-- `_XeetDriver.run` always restores the previous SIGINT handler and fires
-  `on_run_end` once, also when a runner raised. The error propagates
-  afterwards; a reporter failing in `on_run_end` is only logged then, so it
-  can't hide that error.
+- `_XeetDriver.run` always restores the previous SIGINT and SIGTERM
+  handlers and fires `on_run_end` once, also when a runner raised. The
+  error propagates afterwards; a reporter failing in `on_run_end` is only
+  logged then, so it can't hide that error.
 - Selected tests that never started in an aborted run (in the current
   permutation, and in permutations and iterations not started, honoring
   `-p/-P`) are added to the results by `_add_aborted_results` as

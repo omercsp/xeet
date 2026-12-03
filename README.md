@@ -652,6 +652,7 @@ xeet run --junit results.xml
 ### Interrupting a Run
 
 - The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
+- `SIGTERM`, e.g. from a CI system that ends a run that took too long, is handled like the first `Ctrl-C`: the run ends with its summary, its fixtures are torn down and its results are written (see `--junit`), instead of being killed with nothing. A second `SIGINT` or `SIGTERM` during the teardowns acts like the second `Ctrl-C` (see [Fixtures](#fixtures-setup--teardown)).
 - A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. Nothing interrupts a `post_run` step, so setting a `timeout` on them is recommended.
 - Tests that were never started are reported as `Not run` / `Aborted`, in the current matrix permutation and in the permutations and iterations that weren't started. The summary lists them, and a notice says the run was aborted. They count as tests that didn't run in the exit code (see [Exit Codes](#exit-codes)).
 
