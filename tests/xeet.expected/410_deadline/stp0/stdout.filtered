@@ -1,0 +1,25 @@
+
+Starting Xeet
+=============
+Running tests: 001_long, 002_never_started
+Fixtures: env
+
+
+Iteration #0/0
+Setup fixture 'env'                          [Passed]
+001_long                                     [Not run] Stopped
+Run step #0 incompleted: Stop requested while waiting for the process
+
+Teardown fixture 'env'                       [Passed]
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Stopped (1): 001_long
+Aborted (1): 002_never_started
+Duration: X.XXXs
+
+NOTICE: run aborted - Deadline of 2 seconds reached
+
