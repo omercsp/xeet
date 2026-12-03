@@ -419,3 +419,103 @@ def test_deadline_callback_ends_with_the_run(xut: XeetUnittest, probe, monkeypat
     _run(xut, deadline=0.05)
     #  A callback that outlives the run could abort the next one
     assert done.is_set()
+
+
+#  Holds a test back until the probes of the matrix permutation are running, count of them in each
+class _StartAfterProbes(EventReporter):
+    def __init__(self, test_name: str, count: int = 1) -> None:
+        super().__init__()
+        self.test_name = test_name
+        self.count = count
+        self.permutations = 0
+
+    def on_matrix_start(self) -> None:
+        self.permutations += 1
+        #  The probes of the previous permutation were released, and run again
+        for instance in _Probe.instances:
+            instance.release.clear()
+
+    def on_test_start(self, test) -> None:
+        if test.name != self.test_name:
+            return
+        with _Probe.started:
+            _Probe.started.wait_for(
+                lambda: _Probe.started_count >= self.count * self.permutations, _WAIT)
+
+
+#  Runs func, on another thread, once the run was aborted
+def _when_aborted(xut: XeetUnittest, func) -> None:
+    driver = xut.driver()
+
+    #  The run creates its abort request when it starts
+    def _aborted() -> bool:
+        return driver.abort is not None and driver.abort.is_set()
+
+    def _go() -> None:
+        deadline = monotonic() + _WAIT
+        while not _aborted() and monotonic() < deadline:
+            sleep(0.01)
+        func()
+
+    thread = Thread(target=_go, daemon=True)
+    thread.start()
+    _interrupt_threads.append(thread)
+
+
+def _add_fail_fast_tests(xut: XeetUnittest, **failing_test_args) -> None:
+    xut.add_test(TEST0, run=[_probe_desc("soft")])
+    xut.add_test(TEST1, run=[DUMMY_FAILING_STEP_DESC], **failing_test_args)
+    xut.add_test(TEST2, run=[DUMMY_OK_STEP_DESC], save=True)
+    xut.driver().rti.add_run_reporter(_StartAfterProbes(TEST1))
+
+
+def test_fail_fast_lets_running_tests_end(xut: XeetUnittest, probe):
+    _add_fail_fast_tests(xut)
+    _when_aborted(xut, lambda: probe.instances[0].release.set())
+    run_res = _run(xut, jobs=2, fail_fast=True)
+    #  The test in progress ended on its own, while no other test was started
+    assert _status(run_res, TEST0) == PASSED_TEST_STTS
+    assert _status(run_res, TEST1) == FAILED_TEST_STTS
+    assert _status(run_res, TEST2) == _ABORTED
+    assert probe.instances[0].calls == []
+
+
+def test_interrupt_after_fail_fast_stops_running_tests(xut: XeetUnittest, probe):
+    _add_fail_fast_tests(xut)
+    driver = xut.driver()
+
+    def _interrupt_twice() -> None:
+        driver._stop_runners()
+        driver._stop_runners()
+
+    _when_aborted(xut, _interrupt_twice)
+    run_res = _run(xut, jobs=2, fail_fast=True)
+    #  The first interrupt stops the test that was left to end, and the next one doesn't again
+    assert _status(run_res, TEST0) == _STOPPED
+    assert _status(run_res, TEST2) == _ABORTED
+    assert probe.instances[0].calls == [False]
+
+
+def test_abort_on_failure_stops_running_tests(xut: XeetUnittest, probe):
+    _add_fail_fast_tests(xut, abort_on_failure=True)
+    run_res = _run(xut, jobs=2)
+    assert _status(run_res, TEST0) == _STOPPED
+    assert _status(run_res, TEST1) == FAILED_TEST_STTS
+    assert _status(run_res, TEST2) == _ABORTED
+    assert probe.instances[0].calls == [False]
+    #  The matrix permutation was aborted, not the run
+    assert not run_res.abort_reason
+    assert run_res.iter_results[0].mtrx_results[0].abort_reason
+
+
+def test_abort_on_failure_of_every_permutation_stops_running_tests(xut: XeetUnittest, probe):
+    xut.add_matrix("m", ["a", "b"], reset=True)
+    _add_fail_fast_tests(xut, abort_on_failure=True)
+    run_res = _run(xut, jobs=2)
+    #  The tests of a permutation are stopped in every one of them, also if they were stopped before
+    for mtrx in (0, 1):
+        results = run_res.iter_results[0].mtrx_results[mtrx].results
+        assert results[TEST0].status == _STOPPED
+        assert results[TEST1].status == FAILED_TEST_STTS
+        assert results[TEST2].status == _ABORTED
+    assert probe.instances[0].calls == [False, False]
