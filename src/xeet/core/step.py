@@ -178,6 +178,12 @@ class Step:
                 self.error(f"Error {'forcing' if hard_stop else 'requesting'} stop - "
                            f"{type(e).__name__}: {e}")
 
+    #  Steps are reused by every matrix permutation and iteration, and a stop of one doesn't apply
+    #  to the next
+    def reset_stop(self) -> None:
+        self.stop_requested = False
+        self.soft_stop_failed = False
+
     #  Derived classes that run something that can take long override this. Called from a thread
     #  other than the one running the step, at any time (also when the step isn't running, which
     #  must be a no-op). Both calls must return promptly, and not wait for the step to end, which

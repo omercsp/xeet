@@ -96,6 +96,10 @@ Run control (`core/driver.py`):
   callback can't abort the next run. Anything else that must end a run
   early should request the same abort (with a reason), not add another
   flag.
+- `Test` and `Step` objects are reused by every permutation and iteration,
+  so a runner resets a test's stop (`Test.reset_stop`) when it takes it, and
+  drops its reference to it when it ends, so no stop reaches a test that
+  isn't running.
 - Stopping is two-phase (`core/stopper.py:StopSequence`): all the running
   steps are asked to stop at once (a soft stop, which never waits, so it is
   fine in a signal handler); then a coordinator thread (not the handler: a
