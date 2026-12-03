@@ -14,6 +14,12 @@ def test_deadline_option(monkeypatch: pytest.MonkeyPatch):
     assert _parse(monkeypatch, "run", "--deadline", "0.5").deadline == 0.5
 
 
+def test_fail_fast_option(monkeypatch: pytest.MonkeyPatch):
+    assert not _parse(monkeypatch, "run").fail_fast
+    assert _parse(monkeypatch, "run", "-x").fail_fast
+    assert _parse(monkeypatch, "run", "--fail-fast").fail_fast
+
+
 @pytest.mark.parametrize("value", ["0", "-1", "-0.5", "abc", "", "inf", "nan"])
 def test_deadline_bad_value(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture,
                             value: str):

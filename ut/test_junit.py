@@ -221,6 +221,20 @@ def test_aborted_run(xut: XeetUnittest):
     assert root.get("errors") == "5"
 
 
+def test_aborted_matrix_permutation(xut: XeetUnittest):
+    xut.add_matrix("m", ["a", "b"], reset=True)
+    xut.add_test(TEST0, abort_on_failure=True, run=[DUMMY_FAILING_STEP_DESC])
+    xut.add_test(TEST1, run=[DUMMY_OK_STEP_DESC], save=True)
+    root = _run(xut)
+
+    #  The tests of an aborted permutation that never started are errors, with the reason
+    reason = f"Test '{TEST0}' failed, and is set to abort on failure"
+    for suite in (0, 1):
+        assert _verdicts(_case(root, TEST0, suite)) == ["failure"]
+        error = _verdict(_case(root, TEST1, suite), "error")
+        assert (error.get("type"), error.get("message")) == ("Aborted", reason)
+
+
 def test_no_tests(xut: XeetUnittest):
     xut.add_test(TEST0, run=[DUMMY_OK_STEP_DESC], save=True)
     root = _run(xut, criteria=TestsCriteria(names=["no_such_test"]))
