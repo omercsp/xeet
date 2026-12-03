@@ -9,7 +9,8 @@ from xeet.core.result import MtrxResult, RunResult, TestResult, TestPrimaryStatu
 from xeet.core.step import Step
 from xeet.core.test import Test
 from xeet import XeetException
-from threading import Event, Thread
+from threading import Event, Thread, main_thread
+from time import monotonic, sleep
 from typing import Callable
 import signal
 
@@ -274,6 +275,58 @@ def test_sigint_handler_restored(xut: XeetUnittest):
         assert signal.getsignal(signal.SIGINT) is _handler
     finally:
         signal.signal(signal.SIGINT, orig_handler)
+
+
+def test_sigterm_handler_restored(xut: XeetUnittest):
+    _add_tests_with_runner_error(xut)
+
+    def _handler(*_, **__) -> None:
+        ...
+
+    orig_handler = signal.signal(signal.SIGTERM, _handler)
+    try:
+        xut.driver().run(XeetRunSettings())
+        assert signal.getsignal(signal.SIGTERM) is _handler
+        with pytest.raises(XeetException):
+            xut.driver().run(_runner_error_settings())
+        assert signal.getsignal(signal.SIGTERM) is _handler
+    finally:
+        signal.signal(signal.SIGTERM, orig_handler)
+
+
+@pytest.mark.skipif(not hasattr(signal, "pthread_kill"), reason="Needs pthread_kill")
+def test_sigterm_aborts_run(xut: XeetUnittest):
+    names = _add_tests(xut, 3)
+    reporter = _reporter(xut)
+    unhandled: list[int] = []
+    main_ident = main_thread().ident
+    assert main_ident is not None
+
+    #  Takes the signal if the run doesn't handle it, instead of letting it end the test process
+    def _sentinel(signum, _) -> None:
+        unhandled.append(signum)
+
+    #  Signals the main thread, which waits for the runners, like the kernel does for a signal sent
+    #  to the process. The runner waits for the handler, so the abort is set when the test goes on.
+    def _terminate() -> None:
+        signal.pthread_kill(main_ident, signal.SIGTERM)
+        deadline = monotonic() + _WAIT_TIMEOUT
+        while not xut.driver().abort.is_set() and monotonic() < deadline:
+            sleep(0.01)
+
+    reporter.on_start[names[0]] = _terminate
+    orig_handler = signal.signal(signal.SIGTERM, _sentinel)
+    try:
+        run_res = xut.driver().run(XeetRunSettings())
+        assert signal.getsignal(signal.SIGTERM) is _sentinel
+    finally:
+        signal.signal(signal.SIGTERM, orig_handler)
+
+    assert not unhandled
+    assert run_res.abort_reason == "Terminated by SIGTERM"
+    results = _results(run_res)
+    assert _ran(results) == [names[0]]
+    assert _aborted(results) == names[1:]
 
 
 class _StepStopReporter(EventReporter):
