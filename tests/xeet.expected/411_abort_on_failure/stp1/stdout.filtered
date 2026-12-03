@@ -1,0 +1,5 @@
+Name:                            001_canary
+Abort on failure:                Yes
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {rc_cmd} {rc}
