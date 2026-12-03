@@ -13,6 +13,7 @@ variables:
   run_output_base_cmd: '{run_base_cmd} -c testbed/xeet.yaml -g passing -X inheritance -z 004,008 -Z 003,031'
   fixtures_run_cmd: '{run_base_cmd} -c testbed/xeet_fixtures.yaml'
   junit_run_cmd: '{run_base_cmd} -c testbed/xeet_junit.yaml'
+  deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_deadline.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -322,3 +323,10 @@ tests:
       - cmd: '{junit_run_cmd} --junit testbed'
         base: settings.base_test_step
         allowed_rc: [255]
+  - name: 410_deadline
+    short_desc: A deadline aborts the run, stopping its tests and tearing down fixtures
+    groups: [deadline, run]
+    run:
+      - cmd: '{deadline_run_cmd} --deadline 2'
+        base: settings.base_test_step
+        allowed_rc: [2]
