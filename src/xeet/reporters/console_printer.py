@@ -361,7 +361,21 @@ class ConsolePrinter(LockableEventReporter):
         self._summarize_result_names(total_summary, detailed, self.run_res.duration)
         if self.run_res.abort_reason:
             pr_warn(f"NOTICE: run aborted - {self.run_res.abort_reason}\n")
+        self._summarize_aborted_prmttns()
         self._summarize_teardowns()
+
+    def _summarize_aborted_prmttns(self) -> None:
+        assert self.run_res is not None
+        for iter_res in self.run_res.iter_results:
+            for mtrx_res in iter_res.mtrx_results:
+                if not mtrx_res.abort_reason:
+                    continue
+                where = []
+                if self.run_res.iterations > 1:
+                    where.append(f"iteration #{iter_res.iter_n}")
+                if self.run_res.mtrx_count > 1:
+                    where.append(f"matrix permutation #{mtrx_res.mpi}")
+                pr_warn(f"NOTICE: {', '.join(where) or 'run'} aborted - {mtrx_res.abort_reason}\n")
 
     def _summarize_teardowns(self) -> None:
         assert self.run_res is not None
