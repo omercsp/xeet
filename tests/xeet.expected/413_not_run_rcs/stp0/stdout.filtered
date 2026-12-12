@@ -1,0 +1,35 @@
+
+Starting Xeet
+=============
+Running tests: 001_checker_verifies, 002_checker_finds_a_problem, 003_checker_is_broken, 004_tool_cannot_run
+
+
+Iteration #0/0
+001_checker_verifies                         [Passed]
+002_checker_finds_a_problem                  [Failed]
+Run step #1 failed: return code 1 not in allowed return codes (0)
+empty output
+
+003_checker_is_broken                        [Not run] Test error
+Run step #1 incompleted: return code 2 is one of the not run return codes (2)
+empty output
+
+004_tool_cannot_run                          [Not run] Test error
+Run step #0 incompleted: return code 3 is one of the not run return codes (3)
+output tail:
+------
+cannot reach the device
+
+------
+
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Test error (2): 003_checker_is_broken, 004_tool_cannot_run
+Failed (1): 002_checker_finds_a_problem
+Passed (1): 001_checker_verifies
+Duration: X.XXXs
+
