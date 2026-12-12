@@ -266,7 +266,8 @@ the (filtered) captured output against golden files.
   covering pass/fail/skip/phases/inheritance; `xeet_debug.yaml` — tests for
   `--debug` live output tailing; `xeet_fixtures.yaml` — fixtures setup,
   teardown and failure scenarios (outer tests `4xx_*`); `xeet_junit.yaml` — a
-  mix of results for the JUnit report (`408_*`, `409_*`).
+  mix of results for the JUnit report (`408_*`, `409_*`);
+  `xeet_not_run_rcs.yaml` — return codes that mean a step wasn't run (`413_*`).
 - Golden files live in `tests/xeet.expected/` (tracked); actual runs land
   in `tests/xeet.out/` (gitignored). `output_filters` on the outer steps
   scrub `{XEET_ROOT}` -> `__XEET_ROOT__` and durations -> `X.XXXs` for

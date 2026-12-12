@@ -16,6 +16,7 @@ variables:
   deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_deadline.yaml'
   stop_early_run_cmd: '{run_base_cmd} -c testbed/xeet_stop_early.yaml'
   stop_early_info_cmd: '{base_cmd} info -c testbed/xeet_stop_early.yaml'
+  not_run_rcs_run_cmd: '{run_base_cmd} -c testbed/xeet_not_run_rcs.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -346,5 +347,12 @@ tests:
     groups: [abort, run]
     run:
       - cmd: '{stop_early_run_cmd} -x'
+        base: settings.base_test_step
+        allowed_rc: [3]
+  - name: 413_not_run_rcs
+    short_desc: Return codes that mean that a step wasn't run, rather than failed
+    groups: [not_run_rcs, run]
+    run:
+      - cmd: '{not_run_rcs_run_cmd}'
         base: settings.base_test_step
         allowed_rc: [3]
