@@ -200,6 +200,7 @@ A list of test descriptors.
 | `shell_path` | `string` | `null` | Custom shell executable path. |
 | `timeout` | `float` | `null` | Maximum execution time in seconds before terminating. |
 | `allowed_rc` | `list[int] \| "*"` | `[0]` | Acceptable return codes (use `"*"` to accept any exit code). |
+| `not_run_rcs` | `list[int]` | `[]` | Return codes that mean that the step was not run, rather than that it failed: the step doesn't complete, and the test is `Not run` / `Test error`. Takes precedence over `allowed_rc: "*"`, and can't share a code with an `allowed_rc` list. |
 | `output_behavior` | `unify \| split` | `unify` | Combine stdout/stderr into one stream, or split them. |
 | `stdout_file` | `string` | `"stdout"` | Output capture filename for stdout. |
 | `stderr_file` | `string` | `"stderr"` | Output capture filename for stderr (when split). |
@@ -208,6 +209,34 @@ A list of test descriptors.
 | `expected_stderr` | `string` | `null` | Literal string to match against stderr. |
 | `expected_stderr_file` | `string` | `null` | File path containing expected stderr. |
 | `output_filters` | `list[filter]` | `[]` | Text scrubbers applied to output before comparison. |
+
+#### Verifying the Output with Another Command
+Comparing the output with an expected text (`expected_stdout`, after `output_filters`) can't tell everything: the output may have to be parsed, or a number may have to be in a range. A command that inspects the output, and gives its verdict with the return code, can. `not_run_rcs` lets it tell a check that found a problem from a check that couldn't be done, as `grep` and `diff` do: `0` means that the output is right, `1` that it isn't, and `2` that the checker itself failed. The first fails the step, as `1` isn't an allowed return code. The second doesn't complete it, so the test is reported as `Not run`, and not as a failure. Any command can use `not_run_rcs` for a return code that says that it couldn't do its job, not only checkers.
+
+Two ways to do it, as fits:
+
+**A second step** checks the output files of the step before it. It runs only if that step passed, has a `timeout` of its own, and the first step keeps its own return code, output files and comparisons:
+
+```yaml
+run:
+  - cmd: "mos-runner run test.elf"
+  - cmd: "python check_events.py {XEET_TEST_OUT_DIR}/stp0/stdout"
+    not_run_rcs: [2]
+```
+
+The output files of a step are in `{XEET_TEST_OUT_DIR}/stp<index>`, so the path depends on the place of the step. The checker doesn't know the return code of the first step.
+
+**A wrapper** is the command of the step. It runs the tool, checks its output, and ends with the return code of its verdict:
+
+```yaml
+run:
+  - cmd: "run_and_check.sh mos-runner run test.elf"
+    not_run_rcs: [2]
+```
+
+xeet only knows the wrapper: its return code and its output, with a single `timeout` for both the tool and the check. To stop a step, it ends the wrapper alone, so the wrapper has to pass the signal on to the tool. A `timeout` kills it with `SIGKILL`, which it can't pass on, so the tool may be left running.
+
+A Python script ends with `1` on an uncaught exception, which says that the output isn't right. A checker written in Python should catch exceptions, and end with a not run return code.
 
 ### 5. `resources`
 Define pools of shared resources that tests can acquire:

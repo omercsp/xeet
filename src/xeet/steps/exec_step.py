@@ -35,6 +35,7 @@ class ExecStepModel(StepModel):
     env_file: str | None = None
     use_os_env: bool = False
     allowed_rc: list[int] | str = [0]
+    not_run_rcs: list[int] = Field(default_factory=list)
     stdout_file: str = Field("stdout", min_length=1)
     stderr_file: str = Field("stderr", min_length=1)
     expected_stdout: str | None = None
@@ -51,6 +52,15 @@ class ExecStepModel(StepModel):
         if isinstance(v, str):
             assert v == "*", "Only '*' is allowed"
         return v
+
+    @model_validator(mode='after')
+    def check_not_run_rcs(self) -> "ExecStepModel":
+        if isinstance(self.allowed_rc, str):
+            return self
+        both = sorted(set(self.allowed_rc) & set(self.not_run_rcs))
+        if both:
+            raise ValueError(f"Return codes {both} can't be both allowed and not run")
+        return self
 
     @model_validator(mode='after')
     def check_expected_output(self) -> "ExecStepModel":
@@ -316,7 +326,8 @@ class ExecStep(Step):
                 self.p = None
         self.notify(f"command finished with return code {res.rc}")
         try:
-            self._verify_rc(res)
+            if not self._verify_rc(res):
+                return False
             self._verify_output(res)
         except OSError as e:
             res.errmsg = f"Error verifying result: {e}"
@@ -324,14 +335,22 @@ class ExecStep(Step):
             return False
         return True
 
-    def _verify_rc(self, res: ExecStepResult) -> None:
+    #  Returns False if the return code says that the command wasn't run, so the step is incomplete
+    def _verify_rc(self, res: ExecStepResult) -> bool:
         self.notify("verifying rc", dbg_pr=False)
+
+        if res.rc in self.exec_model.not_run_rcs:
+            not_run_str = ",".join([str(x) for x in self.exec_model.not_run_rcs])
+            err = f"return code {res.rc} is one of the not run return codes ({not_run_str})"
+            self.notify(f"not run: {err}")
+            res.errmsg = err + self._output_tails(res)
+            return False
 
         res.rc_ok = isinstance(self.exec_model.allowed_rc, str) or \
             res.rc in self.exec_model.allowed_rc
         if res.rc_ok:
             self.notify("return code is valid")
-            return
+            return True
         res.failed = True
 
         #  RC error
@@ -341,23 +360,26 @@ class ExecStep(Step):
         if self.debug_mode:
             pr_info(f"RC verification failed: {err}")
 
-        res.errmsg = err
+        res.errmsg = err + self._output_tails(res)
+        return True
+
+    #  The tails of the output of the command, for a message about its return code
+    def _output_tails(self, res: ExecStepResult) -> str:
         if self.output_behavior == _OutputBehavior.Unify:
             stdout_title = "output"
         else:
             stdout_title = "stdout"
         stdout_tail = text_file_tail(res.stdout_file)
         if stdout_tail:
-            res.errmsg += f"\n{stdout_title} tail:\n------\n{stdout_tail}\n------"
+            ret = f"\n{stdout_title} tail:\n------\n{stdout_tail}\n------"
         else:
-            res.errmsg += f"\nempty {stdout_title}"
+            ret = f"\nempty {stdout_title}"
         if self.output_behavior == _OutputBehavior.Unify:
-            return
+            return ret
         stderr_tail = text_file_tail(res.stderr_file)
         if stderr_tail:
-            res.errmsg += f"\nstderr tail:\n------\n{stderr_tail}\n------"
-        else:
-            res.errmsg += "\nempty stderr"
+            return ret + f"\nstderr tail:\n------\n{stderr_tail}\n------"
+        return ret + "\nempty stderr"
 
     def _verify_output(self, res: ExecStepResult) -> None:
         def _expected_text(string, file_path) -> list[str] | None:
@@ -449,7 +471,7 @@ class ExecStep(Step):
 
     def _field_details_order(self) -> list[str]:
         return ["cmd", "cwd", "use_shell", "shell_path", "env_file",
-                "env", "timeout", "allowed_rc", "output_behavior", "stdout_file",
+                "env", "timeout", "allowed_rc", "not_run_rcs", "output_behavior", "stdout_file",
                 "stderr_file", "expected_stdout", "expected_stdout_file",
                 "expected_stderr", "expected_stderr_file", "output_filters",
                 "stop_process_wait"]
@@ -484,6 +506,8 @@ class ExecStep(Step):
     def _printable_field_name(self, name: str) -> str:
         if name == "allowed_rc":
             return "Allowed return codes"
+        if name == "not_run_rcs":
+            return "Not run return codes"
         if name == "cmd":
             return "Command"
         if name == "cwd":
