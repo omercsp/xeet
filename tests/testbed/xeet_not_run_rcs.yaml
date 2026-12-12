@@ -1,0 +1,21 @@
+include: [xeet_base.yaml]
+tests:
+  - name: 001_checker_verifies
+    run:
+      - cmd: "{echo_cmd} all good"
+      - cmd: "{rc_cmd} 0"
+        not_run_rcs: [2]
+  - name: 002_checker_finds_a_problem
+    run:
+      - cmd: "{echo_cmd} all good"
+      - cmd: "{rc_cmd} 1"
+        not_run_rcs: [2]
+  - name: 003_checker_is_broken
+    run:
+      - cmd: "{echo_cmd} all good"
+      - cmd: "{rc_cmd} 2"
+        not_run_rcs: [2]
+  - name: 004_tool_cannot_run
+    run:
+      - cmd: "python3 {scripts_dir}/emit.py 3 63616e6e6f7420726561636820746865206465766963650a -"
+        not_run_rcs: [3]
