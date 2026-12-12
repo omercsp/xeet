@@ -1,7 +1,8 @@
 from ut import *
+from ut import ut_exec_defs
 from ut.ut_exec_defs import *
 from xeet.steps.exec_step import ExecStepModel, _OutputBehavior, ExecStepResult
-from xeet.core.result import TestStatus, TestPrimaryStatus, TestSecondaryStatus
+from xeet.core.result import TestStatus, TestPrimaryStatus, TestSecondaryStatus, TestResult
 from xeet.common import in_windows, platform_path
 import tempfile
 import os
@@ -96,6 +97,103 @@ def test_allowed_rc(xut: XeetUnittest):
                                 main_results=[GOOD_EXEC_STEP_RES])
     for _ in range(5):
         assert_test_results_equal(xut.run_test(TEST3), expected)
+
+
+_NOT_RUN_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.TestErr)
+_INIT_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitErr)
+
+
+def _run_rc_step(xut: XeetUnittest, cmd: str, **kwargs) -> TestResult:
+    xut.add_test(TEST0, run=[gen_exec_step_desc(cmd=cmd, **kwargs)], reset=True, save=True)
+    return xut.run_test(TEST0)
+
+
+def test_not_run_rcs(xut: XeetUnittest):
+    #  A return code of the list means that the step wasn't run, and not that it failed
+    res = _run_rc_step(xut, gen_rc_cmd(2), not_run_rcs=[2, 3])
+    assert res.status == _NOT_RUN_STTS
+    step_res = res.main_res.steps_results[0]
+    assert not step_res.completed and not step_res.failed
+    assert step_res.rc == 2 and not step_res.rc_ok  # type: ignore
+    assert "return code 2 is one of the not run return codes (2,3)" in step_res.errmsg
+
+    #  The other return codes are as they were
+    assert _run_rc_step(xut, gen_rc_cmd(1), not_run_rcs=[2]).status == FAILED_TEST_STTS
+    assert _run_rc_step(xut, gen_rc_cmd(0), not_run_rcs=[2]).status == PASSED_TEST_STTS
+    assert _run_rc_step(xut, gen_rc_cmd(10), allowed_rc=[10], not_run_rcs=[2]).status == \
+        PASSED_TEST_STTS
+    assert _run_rc_step(xut, gen_rc_cmd(2)).status == FAILED_TEST_STTS
+
+
+def test_not_run_rcs_with_any_allowed_rc(xut: XeetUnittest):
+    res = _run_rc_step(xut, gen_rc_cmd(3), allowed_rc="*", not_run_rcs=[3])
+    assert res.status == _NOT_RUN_STTS
+    assert _run_rc_step(xut, gen_rc_cmd(4), allowed_rc="*", not_run_rcs=[3]).status == \
+        PASSED_TEST_STTS
+
+
+@pytest.mark.skipif(in_windows(), reason="Signals behave differently on Windows")
+def test_not_run_rcs_signal(xut: XeetUnittest):
+    #  A command that was killed has a negative return code
+    cmd = f'{ut_exec_defs.PYTHON_CMD} -c "import os, signal; os.kill(os.getpid(), signal.SIGKILL)"'
+    assert _run_rc_step(xut, cmd).status == FAILED_TEST_STTS
+    res = _run_rc_step(xut, cmd, not_run_rcs=[-9])
+    assert res.status == _NOT_RUN_STTS
+    assert "return code -9" in res.main_res.steps_results[0].errmsg
+
+
+def test_not_run_rcs_output(xut: XeetUnittest):
+    #  The tail of the output tells why, as it does for a return code that isn't allowed
+    emit = ut_exec_defs.tests_utils_command("emit.py", "3", "out text".encode().hex(),
+                                            "err text".encode().hex())
+    res = _run_rc_step(xut, emit, not_run_rcs=[3])
+    errmsg = res.main_res.steps_results[0].errmsg
+    assert "output tail" in errmsg and "out text" in errmsg and "err text" in errmsg
+
+    res = _run_rc_step(xut, emit, not_run_rcs=[3], output_behavior="split")
+    errmsg = res.main_res.steps_results[0].errmsg
+    assert "stdout tail" in errmsg and "out text" in errmsg
+    assert "stderr tail" in errmsg and "err text" in errmsg
+
+    res = _run_rc_step(xut, emit, allowed_rc=[0])
+    assert "output tail" in res.main_res.steps_results[0].errmsg
+
+
+def test_not_run_rcs_skips_the_output_verification(xut: XeetUnittest):
+    res = _run_rc_step(xut, gen_rc_cmd(2), not_run_rcs=[2], expected_stdout="other\n")
+    assert res.status == _NOT_RUN_STTS
+    assert "differs" not in res.main_res.steps_results[0].errmsg
+
+
+def test_not_run_rcs_and_allowed_rc_overlap(xut: XeetUnittest):
+    res = _run_rc_step(xut, gen_rc_cmd(0), allowed_rc=[0, 1], not_run_rcs=[1, 2])
+    assert res.status == _INIT_ERR_STTS
+    assert "[1] can't be both allowed and not run" in res.status_reason
+
+
+def test_not_run_rcs_of_a_checking_step(xut: XeetUnittest):
+    #  A step that checks the output of the one before it, like grep and diff do: 0 means that the
+    #  output is right, 1 that it isn't, and 2 that the checker itself failed
+    def _run_with_checker(rc: int) -> TestResult:
+        steps = [gen_exec_step_desc(cmd=gen_echo_cmd("output")),
+                 gen_exec_step_desc(cmd=gen_rc_cmd(rc), not_run_rcs=[2])]
+        xut.add_test(TEST0, run=steps, reset=True, save=True)
+        return xut.run_test(TEST0)
+
+    assert _run_with_checker(0).status == PASSED_TEST_STTS
+    res = _run_with_checker(1)
+    assert res.status == FAILED_TEST_STTS
+    assert "return code 1 not in allowed return codes" in res.main_res.steps_results[1].errmsg
+    res = _run_with_checker(2)
+    assert res.status == _NOT_RUN_STTS
+    assert len(res.main_res.steps_results) == 2
+
+
+def test_not_run_rcs_details(xut: XeetUnittest):
+    step_desc = gen_exec_step_desc(cmd=TRUE_CMD, not_run_rcs=[2, 3])
+    xut.add_test(TEST0, run=[step_desc], reset=True, save=True)
+    details = xut.get_test(TEST0).main_phase.steps[0].details(full=False, printable=True)
+    assert details["Not run return codes"] == "2, 3"
 
 
 def test_cwd(xut: XeetUnittest):
