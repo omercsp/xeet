@@ -220,6 +220,13 @@
                     ],
                     "title": "Allowed Rc"
                 },
+                "not_run_rcs": {
+                    "items": {
+                        "type": "integer"
+                    },
+                    "title": "Not Run Rcs",
+                    "type": "array"
+                },
                 "stdout_file": {
                     "default": "stdout",
                     "minLength": 1,
