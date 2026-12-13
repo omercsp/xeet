@@ -3,6 +3,7 @@ import sys
 import subprocess
 import os
 import shutil
+import glob
 
 
 def _venv_activate(venv_path):
@@ -16,9 +17,12 @@ def _venv_activate(venv_path):
     if windows:
         site_packages = os.path.join(venv_bin, "Lib", "site-packages")
     else:
-        site_packages = os.path.join(venv_lib,
-                                     f"python{sys.version_info.major}.{sys.version_info.minor}",
-                                     "site-packages")
+        # The Python running this script isn't necessarily the one the virtual environment was
+        # created with, so its version can't tell the name of the directory
+        site_packages = os.path.join(venv_lib, "python*", "site-packages")
+        found = glob.glob(site_packages)
+        if found:
+            site_packages = found[0]
 
     if not os.path.exists(site_packages):
         raise FileNotFoundError(
