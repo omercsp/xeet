@@ -304,6 +304,18 @@ the (filtered) captured output against golden files.
   TestPyPI, and the optional `version` becomes `XEET_VERSION`, which
   `run_pkg_tests` installs, retrying for a few minutes until the index shows
   it.
+- Release: push a version tag, `vX.Y.Z` for version `X.Y.Z`, or `vX.Y.Z-N` for
+  `X.Y.Z.postN` when a version must be published again (an index never accepts
+  the same version twice). `workflows/release.yml` builds the package once,
+  verifies its version matches the tag, publishes it to TestPyPI, tests it from
+  there (calling `test-with-package.yml`), and only then publishes the same
+  files to PyPI and tests them again. The tag must be on a commit of `master`'s
+  history that contains the workflow (GitHub runs the tagged commit's copy, and
+  setuptools-scm derives the version from the tag).
+- One-time setup, in the GitHub repository and on both indexes: create the
+  `testpypi` and `pypi` environments, and add `release.yml` as a trusted
+  publisher of the `xeet` project on test.pypi.org and pypi.org, with the
+  environment of the same name. No tokens are stored.
 
 ## Verification checklist before finishing a change
 
