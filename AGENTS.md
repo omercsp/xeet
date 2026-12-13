@@ -7,7 +7,7 @@ language — it orchestrates arbitrary external commands (and its own step
 types) as "tests".
 
 Packaged as `xeet` (PyPI), entry point `xeet.__main__:xrun`
-(`pyproject.toml`). Python >=3.10. Linux is the only supported platform
+(`pyproject.toml`). Python >=3.11. Linux is the only supported platform
 (other POSIX based systems might work, but aren't supported). Key deps:
 `pydantic>=2.9` (all models/validation/schema generation), `pyyaml`,
 `jsonpath-ng` (config references), `rich` (console output), `argcomplete`.
