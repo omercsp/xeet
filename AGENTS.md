@@ -259,7 +259,10 @@ the (filtered) captured output against golden files.
   `PATH`), while the inner xeet is the dev tree, reached through the
   repo-root `./xeet` launcher, which activates `.venv` (or
   `$XEET_PKG_VENV_PATH`, set by `tests/run_pkg_tests` when smoke-testing a
-  PyPI build instead of the working tree).
+  PyPI build instead of the working tree). Steps run with an empty
+  environment, so `settings.base_test_step` hands `XEET_PKG_VENV_PATH` to the
+  launcher, which runs under the system `python3` and so finds the venv's
+  `site-packages` by glob, not by its own Python version.
 - `tests/testbed/xeet_base.yaml` — shared variables + a `settings.
   common_steps.*` step library; `inheritance.yaml` — abstract base tests
   for exercising `*_inheritance` modes; `xeet.yaml` — the ~31 inner tests
