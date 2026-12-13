@@ -7,7 +7,7 @@ language — it orchestrates arbitrary external commands (and its own step
 types) as "tests".
 
 Packaged as `xeet` (PyPI), entry point `xeet.__main__:xrun`
-(`pyproject.toml`). Python >=3.10. Key deps: `pydantic>=2.9` (all
+(`pyproject.toml`). Python >=3.11. Key deps: `pydantic>=2.9` (all
 models/validation/schema generation), `pyyaml`, `jsonpath-ng` (config
 references), `rich` (console output), `argcomplete`.
 
