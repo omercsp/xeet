@@ -32,7 +32,7 @@
 
 ## Installation
 
-Requires **Linux** and **Python >= 3.10**. Linux is the only supported platform. Other POSIX based
+Requires **Linux** and **Python >= 3.11**. Linux is the only supported platform. Other POSIX based
 systems might work, but aren't supported.
 
 ```bash
