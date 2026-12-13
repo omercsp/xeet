@@ -22,6 +22,10 @@ settings:
   base_test_step:
     type: exec
     cwd: '{XEET_ROOT}'
+    # Steps run with an empty environment, so tell the ./xeet launcher which virtual environment
+    # the inner xeet is in (set by run_pkg_tests, empty for the development one)
+    env:
+      XEET_PKG_VENV_PATH: '{$XEET_PKG_VENV_PATH}'
     expected_stdout_file: "xeet.expected/{XEET_TEST_NAME}/stp{XEET_STEP_INDEX}/stdout.filtered"
     output_filters:
       - from_str: "{XEET_ROOT}"
@@ -316,6 +320,8 @@ tests:
         cwd: '{XEET_ROOT}'
         cmd: '{junit_run_cmd} --junit {junit_file}'
         allowed_rc: [3]
+        env:
+          XEET_PKG_VENV_PATH: '{$XEET_PKG_VENV_PATH}'
     run:
       - cmd: 'cat {junit_file}'
         base: settings.base_junit_step
