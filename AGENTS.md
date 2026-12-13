@@ -282,6 +282,20 @@ the (filtered) captured output against golden files.
 - Each outer test also asserts the inner xeet's **exit code** via
   `allowed_rc`, tying back to the `0/1/2/3` contract above.
 
+### CI (GitHub Actions, `.github/`)
+
+- `workflows/test.yml` runs on push to `master`: Python 3.11-3.15 on
+  `ubuntu-26.04`, through `scripts/setup.sh`, `scripts/run_ut.sh` and
+  `scripts/run_e2e.sh`. A failing job doesn't cancel the rest of the matrix,
+  and a new push to the branch cancels its run in progress. `setup.sh`
+  installs a released xeet (`OUTER_XEET`) as the stable outer xeet that
+  `tests/runtests` needs outside a virtualenv, and the working tree with the
+  `devel` extra into `./.venv`, which is the inner xeet. Raise `OUTER_XEET`
+  only when `tests/xeet.yaml` starts using something the outer xeet doesn't
+  know. The E2E step runs even if the unit tests failed, to show both
+  failures at once, and the output of a failed E2E step is kept as an
+  artifact.
+
 ## Verification checklist before finishing a change
 
 1. `pycodestyle --max-line-length=100 <changed files>` — must be clean.

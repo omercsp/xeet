@@ -1,0 +1,52 @@
+name: test
+on:
+  push:
+    branches:
+      - master
+# The workflow only reads the repository, so limit its token to that
+permissions:
+  contents: read
+# Cancel a branch's run still in progress when the branch is pushed again, e.g. by a force push
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+defaults:
+  run:
+    shell: bash
+jobs:
+  test:
+    strategy:
+      # Let all jobs finish when one fails, to show which versions are affected
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    runs-on: ubuntu-26.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Setup
+        run: |
+          .github/scripts/setup.sh
+      - name: Run unit tests
+        run: |
+          .github/scripts/run_ut.sh
+      # They run even if the unit tests failed, to show the failures of both at once
+      - name: Run end to end tests
+        id: e2e
+        if: ${{ !cancelled() }}
+        run: |
+          .github/scripts/run_e2e.sh
+      # The output of the failed tests
+      - name: Keep the end to end tests output
+        if: ${{ always() && steps.e2e.outcome == 'failure' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: e2e-output-py${{ matrix.python-version }}
+          path: |
+            tests/xeet.out
+            tests/testbed/xeet_out
+          retention-days: 7
