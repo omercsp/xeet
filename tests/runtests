@@ -55,7 +55,7 @@ def _run_tests():
 
     # Run the xeet command
     command = [xeet_bin, "run"] + user_args + sys.argv[1:]
-    subprocess.run(command)
+    sys.exit(subprocess.run(command).returncode)
 
 
 if __name__ == '__main__':
