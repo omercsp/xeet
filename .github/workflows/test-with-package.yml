@@ -1,0 +1,61 @@
+name: test-with-package
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Git ref to take the tests from (should match the published package version)
+        default: master
+        type: string
+      index:
+        description: Package index to install the package from
+        default: pypi
+        type: choice
+        options:
+          - pypi
+          - testpypi
+      version:
+        description: Package version to test (the newest one if empty)
+        default: ''
+        type: string
+  # Lets the release workflow test the package it has just published
+  workflow_call:
+    inputs:
+      ref:
+        type: string
+        required: true
+      # A string, as choice inputs aren't supported for workflow_call
+      index:
+        type: string
+        required: true
+      version:
+        type: string
+        default: ''
+# The workflow only reads the repository, so limit its token to that
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+env:
+  TEST_PYPI: ${{ inputs.index == 'testpypi' && '1' || '0' }}
+  # Read by tests/run_pkg_tests, which installs this exact version when set
+  XEET_VERSION: ${{ inputs.version }}
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    strategy:
+      # Let all jobs finish when one fails, to show which versions are affected
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12", "3.13", "3.14", "3.15"]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Run test
+        run: |
+          tests/run_pkg_tests

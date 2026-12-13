@@ -295,6 +295,12 @@ the (filtered) captured output against golden files.
   know. The E2E step runs even if the unit tests failed, to show both
   failures at once, and the output of a failed E2E step is kept as an
   artifact.
+- `workflows/test-with-package.yml` is triggered manually, or called by other
+  workflows (`workflow_call`), and runs `tests/run_pkg_tests`. Its `ref`
+  input selects the code to take the tests from (use the release tag
+  matching the published package), `index` selects PyPI or TestPyPI, and the
+  optional `version` becomes `XEET_VERSION`, which `run_pkg_tests` installs,
+  retrying for a few minutes until the index shows it.
 
 ## Verification checklist before finishing a change
 
