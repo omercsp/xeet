@@ -47,9 +47,10 @@ echo "============================"
 
 # Notifiy the inner script about packages based venv path
 export XEET_PKG_VENV_PATH=${venv_dir}
-xeet run -j -c ${SCRIPT_DIR}/xeet.yaml "$@"
+# Capture the result without tripping 'set -e', so the venv is always cleaned up
+ret=0
+xeet run -j -c ${SCRIPT_DIR}/xeet.yaml "$@" || ret=$?
 
-ret=$?
 _fini_pkg_env
 
 exit ${ret}
