@@ -1,0 +1,137 @@
+# Publishes a release when a version tag is pushed. The package is built once, and the same files
+# are published to TestPyPI, tested from there, and only then published to PyPI and tested again.
+# Each job runs only if the previous one succeeded.
+#
+# Tags are 'vX.Y[.Z][-B]', where Z and B are optional: 'vX.Y' and 'vX.Y.Z' publish that version,
+# and 'vX.Y[.Z]-B' is a retry published as 'X.Y[.Z].postB', as a version can never be uploaded to
+# an index twice. For example, 'v0.8' is 0.8, 'v0.8.1' is 0.8.1, 'v0.8-1' is 0.8.post1 and
+# 'v0.8.1-2' is 0.8.1.post2.
+#
+# Publishing uses PyPI's trusted publishing: the indexes accept uploads from this workflow file,
+# through the 'testpypi' and 'pypi' environments, without any stored token.
+name: release
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+# Jobs only read the repository by default; the publishing jobs add what they need
+permissions:
+  contents: read
+# Never cancel a release in progress, as it may have already published to an index
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+defaults:
+  run:
+    shell: bash
+jobs:
+  # Build the package files, check them, and pass them on to the publishing jobs
+  build:
+    runs-on: ubuntu-26.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      # Get the tagged code, with the full history and tags, which setuptools-scm needs to derive
+      # the package version from the tag
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      # Any supported Python can build the package, which is pure Python
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      # Install the build and check tools
+      - name: Install build tools
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install build twine
+      # Build the source distribution and the wheel into dist/
+      - name: Build
+        run: |
+          python -m build
+      # Check the package metadata, e.g. that the README renders on the index
+      - name: Check
+        run: |
+          python -m twine check --strict dist/*
+      # Make sure the built version is the one the tag stands for, so nothing is published under
+      # a wrong version, e.g. when another tag on the same commit was picked. The tag is
+      # normalized the same way: 'v0.8.0-1' becomes '0.8.0.post1'.
+      - name: Check version
+        id: version
+        run: |
+          normalize='import sys, packaging.version as v; print(v.Version(sys.argv[1]))'
+          version=$(python -c "${normalize}" "${GITHUB_REF_NAME#v}")
+          if [[ ! -f dist/xeet-${version}-py3-none-any.whl ]]; then
+            echo "Tag ${GITHUB_REF_NAME} is version ${version}, but the built package isn't:"
+            ls dist
+            exit 1
+          fi
+          echo "version=${version}" >> "${GITHUB_OUTPUT}"
+      # Keep the files for the publishing jobs, so both indexes get the very same files
+      - name: Store the package
+        uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+
+  # Publish the package to TestPyPI
+  publish-testpypi:
+    needs: build
+    runs-on: ubuntu-26.04
+    # Must match the environment set for the trusted publisher on TestPyPI
+    environment: testpypi
+    # Trusted publishing needs the job's identity token
+    permissions:
+      id-token: write
+    steps:
+      # Get the files built by the build job
+      - name: Get the package
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # Upload them to TestPyPI
+      - name: Publish to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+
+  # Install the published package from TestPyPI and run the tests of the tagged code against it
+  test-testpypi:
+    needs: [build, publish-testpypi]
+    uses: ./.github/workflows/test-with-package.yml
+    with:
+      ref: ${{ github.ref_name }}
+      index: testpypi
+      version: ${{ needs.build.outputs.version }}
+
+  # Publish the same package to PyPI, once it passed the tests from TestPyPI
+  publish-pypi:
+    needs: test-testpypi
+    runs-on: ubuntu-26.04
+    # Must match the environment set for the trusted publisher on PyPI
+    environment: pypi
+    # Trusted publishing needs the job's identity token
+    permissions:
+      id-token: write
+    steps:
+      # Get the files built by the build job
+      - name: Get the package
+        uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      # Upload them to PyPI
+      - name: Publish to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+
+  # Install the published package from PyPI and run the tests of the tagged code against it
+  test-pypi:
+    needs: [build, publish-pypi]
+    uses: ./.github/workflows/test-with-package.yml
+    with:
+      ref: ${{ github.ref_name }}
+      index: pypi
+      version: ${{ needs.build.outputs.version }}
