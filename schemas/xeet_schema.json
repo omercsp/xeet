@@ -96,6 +96,157 @@
     "title": "_XeetFullModel",
     "type": "object",
     "$defs": {
+        "ConditionModel": {
+            "additionalProperties": false,
+            "properties": {
+                "base": {
+                    "default": "",
+                    "title": "Base",
+                    "type": "string"
+                },
+                "type": {
+                    "default": "",
+                    "title": "Type",
+                    "type": "string"
+                },
+                "name": {
+                    "default": "",
+                    "title": "Name",
+                    "type": "string"
+                },
+                "timeout": {
+                    "anyOf": [
+                        {
+                            "minimum": 0,
+                            "type": "number"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Timeout"
+                },
+                "shell_path": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Shell Path"
+                },
+                "cmd": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Cmd"
+                },
+                "use_shell": {
+                    "default": false,
+                    "title": "Use Shell",
+                    "type": "boolean"
+                },
+                "output_behavior": {
+                    "$ref": "#/$defs/_OutputBehavior",
+                    "default": "unify"
+                },
+                "cwd": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Cwd"
+                },
+                "env": {
+                    "anyOf": [
+                        {
+                            "additionalProperties": {
+                                "type": "string"
+                            },
+                            "type": "object"
+                        },
+                        {
+                            "type": "string"
+                        }
+                    ],
+                    "title": "Env"
+                },
+                "env_file": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Env File"
+                },
+                "use_os_env": {
+                    "default": false,
+                    "title": "Use Os Env",
+                    "type": "boolean"
+                },
+                "stdout_file": {
+                    "default": "stdout",
+                    "minLength": 1,
+                    "title": "Stdout File",
+                    "type": "string"
+                },
+                "stderr_file": {
+                    "default": "stderr",
+                    "minLength": 1,
+                    "title": "Stderr File",
+                    "type": "string"
+                },
+                "debug_new_line": {
+                    "default": false,
+                    "title": "Debug New Line",
+                    "type": "boolean"
+                },
+                "output_filters": {
+                    "items": {
+                        "$ref": "#/$defs/StrFilterData"
+                    },
+                    "title": "Output Filters",
+                    "type": "array"
+                },
+                "stop_process_wait": {
+                    "default": 3,
+                    "minimum": 0,
+                    "title": "Stop Process Wait",
+                    "type": "number"
+                },
+                "reason": {
+                    "default": "",
+                    "title": "Reason",
+                    "type": "string"
+                },
+                "shell": {
+                    "default": false,
+                    "title": "Use Shell",
+                    "type": "boolean"
+                }
+            },
+            "title": "ConditionModel",
+            "type": "object"
+        },
         "ExecStepModel": {
             "additionalProperties": false,
             "properties": {
@@ -542,6 +693,13 @@
                         "type": "string"
                     },
                     "title": "Fixtures",
+                    "type": "array"
+                },
+                "run_if": {
+                    "items": {
+                        "$ref": "#/$defs/ConditionModel"
+                    },
+                    "title": "Run If",
                     "type": "array"
                 },
                 "inherit_variables": {
