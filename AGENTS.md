@@ -195,7 +195,9 @@ variables are unavailable to them by construction.
   refuses to start after a stop request. A step that runs something long
   overrides `_stop(hard_stop)`: called with `False` to ask it to stop, and
   again with `True` if it is still running after `stop_grace` (`ExecStep`:
-  terminate, then kill; the grace is `stop_process_wait`). Both calls must
+  SIGTERM, then SIGKILL, to the command's whole process group, which it
+  leads; the step ends only when the group is empty, and kills what is left
+  after `stop_process_wait`, which is the grace). Both calls must
   return promptly (xeet does the waiting), be safe from another thread, and
   be a no-op on an idle step.
 - **New reporter**: subclass `EventReporter` (`core/events.py`); append an

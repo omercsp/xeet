@@ -14,6 +14,7 @@ import subprocess
 import signal
 import difflib
 import json
+from time import monotonic, sleep
 
 
 #  Names the type of a JSON value, for the messages about the content of a JSON file
@@ -319,6 +320,8 @@ class ExecStep(Step):
                 for tail in tails:
                     tail.start()
             res.rc = self.p.wait(timeout)
+            if self.stop_requested:
+                self._wait_for_group(self.p.pid)
             for tail in tails:
                 tail.stop()
             if self.stop_requested:
@@ -338,7 +341,7 @@ class ExecStep(Step):
             try:
                 for tail in tails:
                     tail.stop(kill=True)
-                self.p.kill()
+                self._signal_group(self.p.pid, signal.SIGKILL)
                 self.p.wait()
             except OSError as kill_e:
                 self.error(f"error killing process - {kill_e}")
@@ -348,8 +351,8 @@ class ExecStep(Step):
             return False
         except KeyboardInterrupt:
             if self.p and not self.debug_mode:
-                p.send_signal(signal.SIGINT)  # type: ignore
-                p.wait()  # type: ignore
+                self._signal_group(self.p.pid, signal.SIGINT)
+                self.p.wait()
             res.errmsg = "User interrupt"
             return False
         finally:
@@ -479,17 +482,41 @@ class ExecStep(Step):
     def stop_grace(self) -> float:
         return self.exec_model.stop_process_wait
 
-    #  Terminates the process on a soft stop, and kills it on a hard one
+    #  The command is the leader of its own process group, which has what it started too. Stopping
+    #  the command alone would leave them running, and holding whatever they hold (ports, devices).
+    #  The group is terminated on a soft stop, and killed on a hard one.
     def _stop(self, hard_stop: bool) -> None:
         p = self.p
-        if p is None or p.poll() is not None:
+        if p is None:
             return
         if hard_stop:
-            self.notify(f"Process {p.pid} didn't stop, killing it")
-            p.kill()
+            self.notify(f"Process {p.pid} didn't stop, killing its group")
+            self._signal_group(p.pid, signal.SIGKILL)
             return
-        self.notify(f"Stopping process... {p.pid}")
-        p.terminate()
+        self.notify(f"Stopping process {p.pid} and its group...")
+        self._signal_group(p.pid, signal.SIGTERM)
+
+    #  Returns False if no process was left in the group to signal
+    def _signal_group(self, pgid: int, sig: int) -> bool:
+        try:
+            os.killpg(pgid, sig)
+        except ProcessLookupError:
+            return False
+        except PermissionError as e:
+            self.warn(f"Can't signal the process group {pgid} - {e}")
+            return False
+        return True
+
+    #  When a stopped command ends, what it started may still be running. The step isn't done until
+    #  they are gone, and they are killed if they take longer than the grace period.
+    def _wait_for_group(self, pgid: int) -> None:
+        deadline = monotonic() + self.stop_grace
+        while self._signal_group(pgid, 0):
+            if monotonic() >= deadline:
+                self.notify(f"Processes of group {pgid} didn't end, killing them")
+                self._signal_group(pgid, signal.SIGKILL)
+                return
+            sleep(0.05)
 
     #  Internal knob controlling debug output spacing, not a test setting
     _HIDDEN_KEYS = {"debug_new_line"}
