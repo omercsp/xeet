@@ -352,14 +352,14 @@ def test_step_details(xut: XeetUnittest):
 
     step_details = step.details(full=True, printable=False)
     assert list(step_details.keys()) == ["name", "step_type", "base", "dummy_val1", "dummy_val0",
-                                         "self_id"]
+                                         "self_id", "timeout"]
     assert step_details["dummy_val0"] == "var={test_var}"
     assert step_details["dummy_val1"] == 10
     assert step_details["step_type"] == "dummy"
 
     step_details = step.details(full=True, printable=True)
     assert list(step_details.keys()) == ["Name", "Step type", "Base", "Dummy val1",
-                                         "Printable dummy value 0", "Step ID"]
+                                         "Printable dummy value 0", "Step ID", "Timeout"]
     assert step_details["Printable dummy value 0"] == "Printable var={test_var}"
     assert step_details["Dummy val1"] == "10"
     assert step_details["Step type"] == "dummy"
@@ -381,14 +381,14 @@ def test_step_details(xut: XeetUnittest):
 
     step_details = step.details(full=True, printable=False)
     assert list(step_details.keys()) == ["name", "step_type", "base", "dummy_val1", "dummy_val0",
-                                         "self_id"]
+                                         "self_id", "timeout"]
     assert step_details["dummy_val0"] == "var=var"
     assert step_details["dummy_val1"] == 10
     assert step_details["step_type"] == "dummy"
 
     step_details = step.details(full=True, printable=True)
     assert list(step_details.keys()) == ["Name", "Step type", "Base", "Dummy val1",
-                                         "Printable dummy value 0", "Step ID"]
+                                         "Printable dummy value 0", "Step ID", "Timeout"]
     assert step_details["Printable dummy value 0"] == "Printable var=var"
     assert step_details["Dummy val1"] == "10"
     assert step_details["Step type"] == "dummy"
