@@ -23,6 +23,7 @@
 - **Resource Pools & Concurrency Control**: Define shared resource pools (ports, database instances, accounts) and allocate them to tests to prevent contention or serialize specific tests during parallel execution.
 - **Fixtures**: Define named setup and teardown steps once, and have them run once per iteration for the tests that require them.
 - **Conditional Tests**: Decide whether a test runs with commands of your own (`run_if`), e.g. skip a test that doesn't fit the environment of the run.
+- **Time Limits**: Bound every phase of a test (`pre_run_timeout`, `run_timeout`, `post_run_timeout`) and every step (`timeout`), with a graceful stop that also takes down the processes a command started.
 - **Parameter Matrix**: Define global matrix variables (lists of values) to automatically execute test suites across the full cartesian product of permutations.
 - **CI Results**: Write the results as JUnit XML with `--junit FILE`, for Jenkins, Bazel and other CI systems.
 - **Test Randomization**: Shuffle test execution order per iteration with `--randomize` to expose hidden inter-test dependencies.
@@ -152,6 +153,13 @@ settings:
 
 Fixtures are also defined under `settings` (see [Fixtures](#fixtures-setup--teardown)).
 
+The `xeet` settings set defaults for the whole configuration:
+
+| Setting | Type | Description |
+|---|---|---|
+| `default_step_type` | `string` | Type of the steps that set none and have no base step with one. |
+| `default_pre_run_timeout`, `default_run_timeout`, `default_post_run_timeout` | `number \| string \| null` | Time limit of a phase, for the tests that don't set it (see [Time Limits](#time-limits)). |
+
 The `exec_step` settings set defaults for the `exec` steps:
 
 | Setting | Type | Description |
@@ -182,6 +190,7 @@ A list of test descriptors.
 | `skip` | `boolean` | If `true`, marks the test to be skipped. |
 | `skip_reason` | `string` | Reason displayed when skipped. |
 | `expected_failure` | `boolean` | Inverts result (passes if execution fails, fails if it passes). |
+| `pre_run_timeout`, `run_timeout`, `post_run_timeout` | `number \| string \| null` | Seconds each phase may take (see [Time Limits](#time-limits)). Inherited from the base test if not set. `post_run_timeout` is 300 if nothing sets it. |
 | `abort_on_failure` | `boolean` | If the test fails, its matrix permutation is aborted (see [Stopping on Failure](#stopping-on-failure)). Inherited from the base test if not set. |
 | `inherit_matrix` | `boolean` | `true` | If `false`, do not inherit matrix from base test. |
 | `pre_run_inheritance` | `prepend \| append \| replace` | How inherited `pre_run` steps are combined (default: `replace`). |
@@ -199,7 +208,7 @@ A list of test descriptors.
 | `use_os_env` | `boolean` | `false` | Pass through the host operating system's environment. If not set, `settings.exec_step.use_os_env` applies. |
 | `use_shell` | `boolean` | `false` | Execute command via shell (alias: `shell`). |
 | `shell_path` | `string` | `null` | Custom shell executable path. |
-| `timeout` | `float` | `null` | Maximum execution time in seconds before terminating. |
+| `timeout` | `number \| string` | `null` | Seconds the step may run, before it is stopped (see [Time Limits](#time-limits)). Every step type has it. |
 | `stop_process_wait` | `float` | `3` | Seconds to wait for the process, and the processes it started, to end after they were asked to stop, before they are killed. |
 | `allowed_rc` | `list[int] \| "*"` | `[0]` | Acceptable return codes (use `"*"` to accept any exit code). |
 | `not_run_rcs` | `list[int]` | `[]` | Return codes that mean that the step was not run, rather than that it failed: the step doesn't complete, and the test is `Not run` / `Test error`. Takes precedence over `allowed_rc: "*"`, and can't share a code with an `allowed_rc` list. |
@@ -238,7 +247,7 @@ run:
     not_run_rcs: [2]
 ```
 
-xeet only knows the wrapper: its return code and its output, with a single `timeout` for both the tool and the check. To stop a step, it signals the whole process group of the wrapper, so the tool stops with it, and the wrapper doesn't have to pass the signal on. A `timeout` kills the group with `SIGKILL`.
+xeet only knows the wrapper: its return code and its output, with a single `timeout` for both the tool and the check. To stop a step, it signals the whole process group of the wrapper, so the tool stops with it, and the wrapper doesn't have to pass the signal on. A `timeout` stops it the same way.
 
 A Python script ends with `1` on an uncaught exception, which says that the output isn't right. A checker written in Python should catch exceptions, and end with a not run return code.
 
@@ -620,6 +629,53 @@ tests:
 
 ---
 
+## Time Limits
+
+A phase of a test, or a single step, can be given a time limit. When it is up, what runs is stopped, so that a hung test, or a hung cleanup, can't hang the run:
+
+```yaml
+settings:
+  xeet:
+    default_run_timeout: 600        # for the tests that don't set one
+tests:
+  - name: sim_boot
+    pre_run_timeout: 120
+    run_timeout: "{run_limit}"
+    pre_run:
+      - cmd: "start_sim.sh"
+    run:
+      - cmd: "run_job.sh"
+      - cmd: "check_health.sh"
+        timeout: 5                  # this step alone
+```
+
+| Limit | What it bounds | When it is up |
+|---|---|---|
+| `pre_run_timeout` | The `pre_run` phase | `Not run` / `Pre-test timed out` |
+| `run_timeout` | The `run` phase | `Failed` / `Timed out` |
+| `post_run_timeout` | The `post_run` phase | A notice and a warning. The status of the test doesn't change. |
+| `timeout` of a step | That step, of any type | As the phase the step is in: a step in `pre_run` that takes too long is a `Not run` test, in `run` a `Failed` one, and in `post_run` a notice. |
+
+### 1. Setting Limits
+
+- **Where**: A phase limit is a field of the test, inherited from its base test like `abort_on_failure`. A default for the tests that don't set one is `default_pre_run_timeout`, `default_run_timeout` or `default_post_run_timeout` under `settings.xeet`. The test wins over the settings, and the settings win over the built-in default.
+- **Defaults**: `pre_run` and `run` have no limit unless one is set. `post_run` has 300 seconds, so that a cleanup that hangs can't hang the run. `null` is no limit, for a test or for the settings, and also turns the `post_run` default off.
+- **Values**: A number of seconds above 0, or a variable that resolves to one: `{limit}` or `$ref://limit`. It is resolved when the test is set up, so a limit that isn't valid ends the test as `Not run` / `Initialization error`. A string that can't be a variable, such as `soon`, is refused.
+- **Counted from**: The start of the phase. Waiting for resources, fixtures and conditions, and setting the test up, aren't counted.
+
+### 2. When a Limit Is Up
+
+- **The stop**: What is running is stopped the way `Ctrl-C` stops it: its process group gets `SIGTERM`, and `SIGKILL` after `stop_process_wait` seconds (see [`exec` Step Fields](#exec-step-fields)). The steps of the phase that didn't start yet don't start. `post_run` still runs after a `pre_run` or a `run` that timed out.
+- **Independent cleanup**: A `post_run` step that timed out is the last of its phase that runs, so a cleanup step that may hang should have a `timeout` of its own, which lets the steps after it run.
+- **No race**: A phase or a step that completed before the stop reached it is not a timeout.
+- **Expected failures**: A `run` that timed out is a failure like any other, so `expected_failure: true` excuses it.
+- **Interrupts**: A test that was stopped by `Ctrl-C` is `Not run` / `Stopped`, whether or not its limit was up.
+- **Reports**: The message says which limit was up, e.g. `Run phase timed out after 30s (stopped at step #1)`. In the JUnit report, a `run` timeout is a `<failure type="Timed out">` and a `pre_run` timeout is an `<error type="Pre-test timed out">`. Exit codes follow the status: `1` for a failure and `2` for a test that didn't run.
+- **Other steps**: Fixture and condition steps have the step `timeout` too. A fixture step that times out fails the setup of its fixture, and a condition that times out couldn't be checked.
+- **Inspecting**: `xeet info` shows the limits that a test, or its base tests, set.
+
+---
+
 ## JUnit Results
 
 `xeet run --junit FILE` writes the results of the run to `FILE` as JUnit XML, which CI systems such as Jenkins read to show the result of every test. Under Bazel, a wrapper script can pass the file Bazel expects: `xeet run --junit "$XML_OUTPUT_FILE"`.
@@ -631,8 +687,8 @@ tests:
 | Test result | In the report |
 |---|---|
 | Passed, or failed as expected | A plain case |
-| Failed (including an unexpected pass) | `<failure>` |
-| Not run (including a pre-run error, a fixture error, a condition that couldn't be checked, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
+| Failed (including an unexpected pass and a `run` that timed out) | `<failure>` |
+| Not run (including a pre-run error, a `pre_run` that timed out, a fixture error, a condition that couldn't be checked, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
 | Skipped (marked to be skipped, or a condition that doesn't hold) | `<skipped>` with the reason |
 
 - **Details**: The `type` of a failure or an error is the status shown by `xeet` (e.g. `Pre-test error`), its `message` is the first line of the reason, and its text is the whole reason, shortened if it's very long. For a test that failed or didn't run, `<system-out>` and `<system-err>` hold the last lines of the output of the step that failed, and where its files are. A test that passed carries no output. If its post-run steps failed, a notice about it is in `<system-out>`.
@@ -710,7 +766,7 @@ The exit code is `3` if tests were left unstarted, as a test failed and others w
 - The first `Ctrl-C` stops the tests in progress. No new test, matrix permutation or iteration is started, and the run ends normally, with its summary. Pressing `Ctrl-C` again has no further effect on the tests.
 - `SIGTERM`, e.g. from a CI system that ends a run that took too long, is handled like the first `Ctrl-C`: the run ends with its summary, its fixtures are torn down and its results are written (see `--junit`), instead of being killed with nothing. A second `SIGINT` or `SIGTERM` during the teardowns acts like the second `Ctrl-C` (see [Fixtures](#fixtures-setup--teardown)).
 - `--deadline SECONDS` aborts the run in the same way once SECONDS passed since it started, after the configuration was loaded. Use it to end the run with its results before an outer time limit does it. The deadline covers the whole run, including the fixture teardowns, so set it below the outer limit with a margin for them. The notice at the end of the run says that the deadline was reached.
-- A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. Nothing interrupts a `post_run` step, so setting a `timeout` on them is recommended.
+- A stopped test is reported as `Not run` / `Stopped`. Its `post_run` steps still run, so cleanup isn't skipped. `Ctrl-C` doesn't interrupt a `post_run` step, but the phase has a time limit (see [Time Limits](#time-limits)).
 - Tests that were never started are reported as `Not run` / `Aborted`, in the current matrix permutation and in the permutations and iterations that weren't started. The summary lists them, and a notice says the run was aborted. They count as tests that didn't run in the exit code (see [Exit Codes](#exit-codes)).
 
 ### Inspecting Suites & Tests
@@ -755,7 +811,7 @@ xeet dump config -p "settings.common_steps"
 
 - `0` — All selected tests ran and passed.
 - `1` — One or more tests failed.
-- `2` — One or more tests could not be run (e.g. `pre_run` error, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted, reached its deadline or stopped on a failure).
+- `2` — One or more tests could not be run (e.g. `pre_run` error or timeout, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted, reached its deadline or stopped on a failure).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
 - `255` — `xeet` itself failed, e.g. on an invalid configuration, or a JUnit file that can't be written.
 

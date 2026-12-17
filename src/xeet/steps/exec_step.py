@@ -41,7 +41,6 @@ class _OutputBehavior(str, Enum):
 
 
 class ExecStepModel(StepModel):
-    timeout: float | None = Field(None, ge=0)
     shell_path: str | None = None
     cmd: str | None = None
     use_shell: bool = Field(False, validation_alias=AliasChoices("use_shell", "shell"))
@@ -91,7 +90,6 @@ class ExecStepModel(StepModel):
 class ExecStepResult(StepResult):
     stdout_file: str = ""
     stderr_file: str = ""
-    timeout_period: float | None = None
     output_behavior: _OutputBehavior = _OutputBehavior.Unify
     os_error: OSError | None = None
     rc: int | None = None
@@ -126,7 +124,6 @@ class ExecStep(Step):
         self.stderr_file = ""
         self.output_behavior = self.exec_model.output_behavior
         self.use_shell = self.exec_model.use_shell
-        self.timeout = self.exec_model.timeout
         self.shell_path = self.exec_model.shell_path
         if not self.shell_path:
             self.shell_path, _ = self.rti.config_ref("settings.exec_step.default_shell_path")
@@ -203,10 +200,6 @@ class ExecStep(Step):
         if self.output_behavior == _OutputBehavior.Unify and \
                 (self.expected_stderr is not None or self.expected_stderr_file is not None):
             raise XeetException("Expected stderr requires 'split' output behavior")
-
-        self.timeout = self.xvars.expand(self.exec_model.timeout)
-        if self.timeout is not None and not validate_types(self.timeout, [int, float]):
-            raise XeetException(f"Invalid timeout value '{self.timeout}'")
 
         self.output_filters.clear()
         for f in self.exec_model.output_filters:
@@ -299,7 +292,6 @@ class ExecStep(Step):
         res.stderr_file = self.stderr_file
         res.output_behavior = self.output_behavior
         res.allowed_rc = self.exec_model.allowed_rc
-        timeout = self.exec_model.timeout
 
         out_file, err_file = self._io_descriptors()
         subproc_args["stdout"] = out_file
@@ -319,7 +311,7 @@ class ExecStep(Step):
                 self.notify(f"process started with pid {self.p.pid}", dbg_pr=False)
                 for tail in tails:
                     tail.start()
-            res.rc = self.p.wait(timeout)
+            res.rc = self.p.wait()
             if self.stop_requested:
                 self._wait_for_group(self.p.pid)
             for tail in tails:
@@ -335,19 +327,6 @@ class ExecStep(Step):
             res.os_error = e
             res.errmsg = str(e)
             self.notify(res.errmsg)
-            return False
-        except subprocess.TimeoutExpired as e:
-            assert self.p is not None
-            try:
-                for tail in tails:
-                    tail.stop(kill=True)
-                self._signal_group(self.p.pid, signal.SIGKILL)
-                self.p.wait()
-            except OSError as kill_e:
-                self.error(f"error killing process - {kill_e}")
-            self.notify(str(e))
-            res.timeout_period = timeout
-            res.errmsg = f"Timeout expired after {timeout}s"
             return False
         except KeyboardInterrupt:
             if self.p and not self.debug_mode:
