@@ -21,9 +21,6 @@ empty output
 Pre-run step #1 failed: return code 1 not in allowed return codes (0)
 empty output
 
-032_timeout_fail                             [Not run] Test error
-Run step #0 incompleted: Timeout expired after 0.5s
-
 
 
 Summary:
@@ -31,7 +28,7 @@ Summary:
 Total iterations: 1
 Threads used per iteration: 1
 Initialization error (1): 008_bad_desc
-Test error (2): 011_bad_cmd, 032_timeout_fail
+Test error (1): 011_bad_cmd
 Pre-test error (3): 017_not_run_pre_test_fail, 022_inherit_abstract_pre_run_bad, 023_inherit_abstract_pre_run_bad_add_pre_run
 Duration: X.XXXs
 
