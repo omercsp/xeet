@@ -103,8 +103,13 @@ class Fixture:
         phase = self._curr_phase
         return phase.running_steps() if phase else []
 
+    #  The steps too, as a step that was stopped, e.g. for exceeding its time limit, is stopped for
+    #  good otherwise, and fixtures are reused by every matrix permutation and iteration
     def reset_stop(self) -> None:
         self.stop_requested = False
+        for phase in (self.setup_phase, self.teardown_phase):
+            for step in phase.steps:
+                step.reset_stop()
 
     #  Returns an error string if the phase couldn't run to its end, or an empty string otherwise.
     #  Steps failures are reported in the phase result.

@@ -54,6 +54,11 @@ class StepResult(MeasuredResult):
     #  The directory the step ran in. A step is reused by every iteration and matrix permutation,
     #  and its own directory is the one of the last of them.
     output_dir: str = ""
+    timeout_period: float | None = None  # The limit, if the step was stopped for exceeding it
+
+    @property
+    def timed_out(self) -> bool:
+        return self.timeout_period is not None
 
 
 class TestPrimaryStatus(Enum):
@@ -76,6 +81,8 @@ class TestSecondaryStatus(Enum):
     ExpectedFail = auto()
     FixtureErr = auto()
     Aborted = auto()
+    Timeout = auto()
+    PreTestTimeout = auto()
 
 
 _STATUS_TEXT = {
@@ -97,6 +104,8 @@ _SUB_STATUS_TEXT = {
     TestSecondaryStatus.UnexpectedPass: "Unexpected pass",
     TestSecondaryStatus.FixtureErr: "Fixture error",
     TestSecondaryStatus.Aborted: "Aborted",
+    TestSecondaryStatus.Timeout: "Timed out",
+    TestSecondaryStatus.PreTestTimeout: "Pre-test timed out",
 }
 
 
@@ -121,6 +130,7 @@ class PhaseResult(MeasuredResult):
     test_result: "TestResult" = None  # type: ignore
     phase: "Phase" = None  # type: ignore
     steps_results: list[StepResult] = field(default_factory=list)
+    timeout_period: float | None = None  # The limit, if the phase was stopped for exceeding it
 
     def append_step_result(self, step_res: StepResult) -> None:
         step_res.phase_res = self
@@ -134,8 +144,19 @@ class PhaseResult(MeasuredResult):
     def failed(self) -> bool:
         return any([r.failed for r in self.steps_results])
 
+    #  Whether the phase, or one of its steps, was stopped for exceeding its limit
+    @property
+    def timed_out(self) -> bool:
+        return self.timeout_period is not None or any(r.timed_out for r in self.steps_results)
+
     def error_summary(self) -> str:
+        if self.timeout_period is not None:
+            ret = f"{self.name} phase timed out after {self.timeout_period:g}s"
+            stopped = next((i for i, r in enumerate(self.steps_results) if not r.completed), None)
+            return ret if stopped is None else f"{ret} (stopped at step #{stopped})"
         for i, r in enumerate(self.steps_results):
+            if r.timed_out:
+                return f"{self.name} step #{i} timed out after {r.timeout_period:g}s"
             if not r.completed:
                 return f"{self.name} step #{i} incompleted: {r.errmsg}"
             if r.failed:
@@ -175,6 +196,8 @@ class TestResult(MeasuredResult):
                 self.status.secondary == TestSecondaryStatus.InitErr or \
                 self.status.secondary == TestSecondaryStatus.FixtureErr or \
                 self.status.secondary == TestSecondaryStatus.TestErr or \
+                self.status.secondary == TestSecondaryStatus.Timeout or \
+                self.status.secondary == TestSecondaryStatus.PreTestTimeout or \
                 self.status.secondary == TestSecondaryStatus.Aborted:
             ret = self.status_reason
         elif self.status.primary == TestPrimaryStatus.Failed or \

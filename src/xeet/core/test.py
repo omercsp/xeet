@@ -3,7 +3,9 @@ from .import RuntimeInfo, system_var_name, is_system_var_name
 from .result import (TestResult, TestPrimaryStatus, TestSecondaryStatus, PhaseResult, TestStatus,
                      time_result)
 from .step import Step, StepOwner, XeetStepInitException
-from xeet.common import (XeetException, XeetVars, XeetToken, XeetVarsModel)
+from .watchdog import Watchdog
+from xeet.common import (XeetException, XeetVars, XeetToken, XeetVarsModel, XeetTimeout,
+                         timeout_value)
 from xeet.steps import get_xstep_class, gen_step_model
 from xeet.core.matrix import Matrix, MatrixModel
 from typing import Any, Callable
@@ -17,6 +19,9 @@ import os
 
 _EMPTY_STR = ""
 _TEST_NANE_PATTERN = r"^[a-zA-Z0-9_-]*$"
+#  Seconds the post-run phase may run, unless the test or the settings say otherwise, so that a
+#  cleanup that hangs can't hang the run
+_DFLT_POST_RUN_TIMEOUT = 300
 
 
 class StepsInheritType(str, Enum):
@@ -70,6 +75,12 @@ class TestModel(BaseModel):
 
     #  Conditions for the test to run, each a command. See core/condition.py
     run_if: list[Any] = Field(default_factory=list)
+
+    #  Seconds each phase may run, before it is stopped. See core/watchdog.py. Inherited. A null
+    #  value is no limit, and differs from no value, where the default applies.
+    pre_run_timeout: XeetTimeout | None = None
+    run_timeout: XeetTimeout | None = None
+    post_run_timeout: XeetTimeout | None = None
 
     # Inheritance behavior
     inherit_variables: bool = True
@@ -170,6 +181,14 @@ class TestModel(BaseModel):
     def condition_list(self) -> list[Any]:
         return self._inherited_value("run_if")
 
+    #  Returns whether the test, or a test it inherits from, sets the field, and its value
+    def timeout_setting(self, name: str) -> tuple[bool, Any]:
+        if name in self.model_fields_set:
+            return True, getattr(self, name)
+        if self.parent:
+            return self.parent.timeout_setting(name)
+        return False, None
+
     def aborts_on_failure(self) -> bool:
         return self._inherited_value("abort_on_failure")
 
@@ -199,6 +218,19 @@ class Phase:
     on_run_err_status: TestPrimaryStatus = TestPrimaryStatus.Undefined
     #  Whether a stop request of the owner applies to the phase's steps
     stoppable: bool = True
+    #  Seconds the phase may run, before it is stopped. None is no limit.
+    timeout: float | None = None
+
+    #  Returns the started watchdog that keeps the limit of the phase, if it has one. It must be
+    #  cancelled once the phase is done, see Watchdog.
+    def start_watchdog(self) -> Watchdog | None:
+        if not self.timeout:
+            return None
+        limit = self.timeout
+        watchdog = Watchdog(limit, self, lambda: self.owner.warn(
+            f"Time limit of {limit:g}s of the {self.name} phase is up, stopping it"))
+        watchdog.start()
+        return watchdog
 
     def stop(self):
         for step in self.steps:
@@ -333,6 +365,9 @@ class Test:
 
         step_xvars = XeetVars(parent=self.xvars)
         try:
+            self.pre_phase.timeout = self._phase_timeout("pre_run", None)
+            self.main_phase.timeout = self._phase_timeout("run", None)
+            self.post_phase.timeout = self._phase_timeout("post_run", _DFLT_POST_RUN_TIMEOUT)
             for phase in (self.pre_phase, self.main_phase, self.post_phase):
                 for step in phase.steps:
                     step.setup(xvars=step_xvars, base_dir=self.output_dir)
@@ -340,6 +375,19 @@ class Test:
         except XeetException as e:
             self.error = str(e)
             self.notify(f"error setting up test - {e}", dbg_pr=True)
+
+    #  The limit of a phase: what the test, or a test it inherits from, says, or else what the
+    #  settings say, or else the built-in one. A null is no limit.
+    def _phase_timeout(self, phase_name: str, builtin: float | None) -> float | None:
+        name = f"{phase_name}_timeout"
+        is_set, value = self.model.timeout_setting(name)
+        if is_set:
+            return timeout_value(self.xvars, value, name)
+        name = f"default_{name}"
+        value, found = self.rti.config_ref(f"settings.xeet.{name}")
+        if found:
+            return timeout_value(self.xvars, value, name)
+        return builtin
 
     def release_resources(self) -> None:
         for r in self.obtained_resources:
@@ -457,7 +505,9 @@ class Test:
             if self.stop_requested:
                 res.status.secondary = TestSecondaryStatus.Stopped
             else:
-                res.status.secondary = TestSecondaryStatus.PreTestErr
+                timed_out = res.pre_run_res.timed_out
+                res.status.secondary = TestSecondaryStatus.PreTestTimeout if timed_out else \
+                    TestSecondaryStatus.PreTestErr
                 res.status_reason = res.pre_run_res.error_summary()
         return res.pre_run_res
 
@@ -466,7 +516,9 @@ class Test:
         if res.status.primary != TestPrimaryStatus.Undefined:
             return res.main_res
         self._run_phase(self.main_phase, res.main_res)
-        if not res.main_res.completed:
+        #  A test that exceeded its limit failed, unless it was stopped for another reason
+        timed_out = res.main_res.timed_out and not self.stop_requested
+        if not res.main_res.completed and not timed_out:
             res.status.primary = TestPrimaryStatus.NotRun
             if self.stop_requested:
                 res.status.secondary = TestSecondaryStatus.Stopped
@@ -474,12 +526,14 @@ class Test:
                 res.status.secondary = TestSecondaryStatus.TestErr
             res.status_reason = res.main_res.error_summary()
             return res.main_res
-        if res.main_res.failed:
+        if res.main_res.failed or timed_out:
             if self.model.expected_failure:
                 res.status.primary = TestPrimaryStatus.Passed
                 res.status.secondary = TestSecondaryStatus.ExpectedFail
             else:
                 res.status.primary = TestPrimaryStatus.Failed
+                if timed_out:
+                    res.status.secondary = TestSecondaryStatus.Timeout
                 res.status_reason = res.main_res.error_summary()
             return res.main_res
         if self.model.expected_failure:
@@ -509,13 +563,19 @@ class Test:
             return
         notifier = self.rti.notifier
 
-        for step in phase.steps:
-            notifier.on_step_start(step)
-            step_res = step.run()
-            notifier.on_step_end(step_res)
-            res.append_step_result(step_res)
-            if phase.stop_on_err and (step_res.failed or not step_res.completed):
-                break
+        watchdog = phase.start_watchdog()
+        try:
+            for step in phase.steps:
+                notifier.on_step_start(step)
+                step_res = step.run()
+                notifier.on_step_end(step_res)
+                res.append_step_result(step_res)
+                if phase.stop_on_err and (step_res.failed or not step_res.completed):
+                    break
+        finally:
+            #  A phase that completed before the limit's stop reached it wasn't stopped for it
+            if watchdog and watchdog.cancel() and not res.completed:
+                res.timeout_period = watchdog.limit
 
     #  A stop applies to the pre and main phases only. The post phase is a cleanup, and must run
     #  even if the test was stopped.
