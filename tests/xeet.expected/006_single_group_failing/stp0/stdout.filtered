@@ -29,6 +29,9 @@ empty output
 Run step #0 failed: return code 1 not in allowed return codes (0)
 empty output
 
+032_timeout_fail                             [Failed] Timed out
+Run step #0 timed out after 0.5s
+
 
 
 Summary:
@@ -37,5 +40,6 @@ Total iterations: 1
 Threads used per iteration: 1
 Failed (5): 003_fail_over_output, 004_fail_over_rc, 005_fail_2nd_step, 026_inherit_abstract_run_bad, 027_inherit_abstract_run_bad_add_run
 Unexpected pass (1): 010_unexpected_pass
+Timed out (1): 032_timeout_fail
 Duration: X.XXXs
 
