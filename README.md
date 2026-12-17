@@ -200,7 +200,7 @@ A list of test descriptors.
 | `use_shell` | `boolean` | `false` | Execute command via shell (alias: `shell`). |
 | `shell_path` | `string` | `null` | Custom shell executable path. |
 | `timeout` | `float` | `null` | Maximum execution time in seconds before terminating. |
-| `stop_process_wait` | `float` | `3` | Seconds to wait for the process to end after it was asked to stop, before it is killed. |
+| `stop_process_wait` | `float` | `3` | Seconds to wait for the process, and the processes it started, to end after they were asked to stop, before they are killed. |
 | `allowed_rc` | `list[int] \| "*"` | `[0]` | Acceptable return codes (use `"*"` to accept any exit code). |
 | `not_run_rcs` | `list[int]` | `[]` | Return codes that mean that the step was not run, rather than that it failed: the step doesn't complete, and the test is `Not run` / `Test error`. Takes precedence over `allowed_rc: "*"`, and can't share a code with an `allowed_rc` list. |
 | `output_behavior` | `unify \| split` | `unify` | Combine stdout/stderr into one stream, or split them. |
@@ -211,6 +211,8 @@ A list of test descriptors.
 | `expected_stderr` | `string` | `null` | Literal string to match against stderr (requires `split` output). |
 | `expected_stderr_file` | `string` | `null` | File path containing expected stderr (requires `split` output). |
 | `output_filters` | `list[filter]` | `[]` | Text scrubbers applied to output before comparison. |
+
+**Stopping a step**: a command runs as the leader of a process group of its own, which includes what it starts. When a step is stopped (`Ctrl-C`, a deadline, a timeout), the whole group gets `SIGTERM`, and `SIGKILL` if it is still running after `stop_process_wait` seconds. The step ends only when no process is left in the group, so nothing is left running, holding ports or devices for the next test. A process that moves to a session of its own is out of reach.
 
 #### Verifying the Output with Another Command
 Comparing the output with an expected text (`expected_stdout`, after `output_filters`) can't tell everything: the output may have to be parsed, or a number may have to be in a range. A command that inspects the output, and gives its verdict with the return code, can. `not_run_rcs` lets it tell a check that found a problem from a check that couldn't be done, as `grep` and `diff` do: `0` means that the output is right, `1` that it isn't, and `2` that the checker itself failed. The first fails the step, as `1` isn't an allowed return code. The second doesn't complete it, so the test is reported as `Not run`, and not as a failure. Any command can use `not_run_rcs` for a return code that says that it couldn't do its job, not only checkers.
@@ -236,7 +238,7 @@ run:
     not_run_rcs: [2]
 ```
 
-xeet only knows the wrapper: its return code and its output, with a single `timeout` for both the tool and the check. To stop a step, it ends the wrapper alone, so the wrapper has to pass the signal on to the tool. A `timeout` kills it with `SIGKILL`, which it can't pass on, so the tool may be left running.
+xeet only knows the wrapper: its return code and its output, with a single `timeout` for both the tool and the check. To stop a step, it signals the whole process group of the wrapper, so the tool stops with it, and the wrapper doesn't have to pass the signal on. A `timeout` kills the group with `SIGKILL`.
 
 A Python script ends with `1` on an uncaught exception, which says that the output isn't right. A checker written in Python should catch exceptions, and end with a not run return code.
 
