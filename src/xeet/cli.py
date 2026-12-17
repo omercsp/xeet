@@ -63,6 +63,13 @@ def _conditions_info(driver: _XeetDriver, test: Test, setup: bool) -> tuple[Cond
     return conditions, ""
 
 
+#  Names the time limit of a phase, as a test sets it
+def _timeout_info(value: float | str | None) -> str:
+    if value is None:
+        return "no limit"
+    return value if isinstance(value, str) else f"{value:g}s"
+
+
 def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = "",
                conditions: Conditions | None = None, conditions_error: str = "") -> None:
     console_width = _console_width(no_wrap)
@@ -117,6 +124,11 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
             print_val("Run conditions", f"<{error}>")
         else:
             print_step_list("Run conditions", conditions.phase.steps, conditions.reason_texts)
+    for phase, title in (("pre_run", "Pre-run timeout"), ("run", "Run timeout"),
+                         ("post_run", "Post-run timeout")):
+        is_set, timeout = test.model.timeout_setting(f"{phase}_timeout")
+        if is_set:
+            print_val(title, _timeout_info(timeout))
     if test.model.aborts_on_failure():
         print_val("Abort on failure", yes_no_str(True))
     if test.model.matrix:

@@ -1,9 +1,11 @@
-from .step import Step
-from typing import Protocol
+from typing import Protocol, TYPE_CHECKING
 from time import monotonic, sleep
 
+if TYPE_CHECKING:
+    from .step import Step
 
-#  Whatever owns steps that can be stopped: a test, or a fixture
+
+#  Whatever owns steps that can be stopped: a test, a fixture, a phase, or a step
 class StopTarget(Protocol):
     name: str
 
@@ -11,7 +13,7 @@ class StopTarget(Protocol):
     def stop(self) -> None:
         ...
 
-    def running_steps(self) -> list[Step]:
+    def running_steps(self) -> list["Step"]:
         ...
 
 
@@ -69,7 +71,7 @@ class StopSequence:
 
     #  The step's code can't be trusted
     @staticmethod
-    def _grace(step: Step) -> float:
+    def _grace(step: "Step") -> float:
         try:
             return float(step.stop_grace)
         except Exception:

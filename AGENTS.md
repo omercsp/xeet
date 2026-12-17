@@ -42,6 +42,7 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 | `core/fixture.py` | `FixtureModel`, `Fixture` — named setup/teardown step lists defined under `settings.fixtures`, run by the driver around each permutation's tests |
 | `core/condition.py` | `Conditions` — a test's `run_if` list: commands (exec steps) whose return codes tell whether it runs; `ConditionsVerdict`; `ConditionModel` (schema only) |
 | `core/step.py` (`StepOwner`) | Protocol for whatever owns and runs steps (`Test`, `Fixture`, `Conditions`): steps, phases and reporters may only use `step.owner`/`phase.owner` through it |
+| `core/watchdog.py` | `Watchdog` — keeps a time limit for a phase or a step: when the limit is up it stops its target with a `StopSequence`; `StepTarget` adapts one step to a stop target |
 | `core/stopper.py` | `StopSequence` — two-phase (soft, then hard) stop of the running steps of tests, fixtures and conditions |
 | `steps/exec_step.py`, `steps/dummy_step.py` | The two built-in step types |
 | `reporters/` | `ConsolePrinter` (normal run output), `ConsoleDebugPrinter` (`--debug`), `JunitReporter` (`--junit FILE`) |
@@ -81,6 +82,27 @@ test whose conditions didn't hold doesn't count as a user of its fixtures
 `skip` wins (its conditions aren't checked) and so does a test's own `error`.
 `ConditionModel` exists for the schema only: descriptors are validated as exec
 steps, with the `reason` taken out first and `REJECTED_FIELDS` refused.
+
+Time limits (`core/watchdog.py`): one mechanism for phases and steps. A
+`Watchdog` is a thread that waits for the limit, then runs
+`StopSequence([target]).finish()`; its owner must `cancel()` it once the target
+is idle (cancel joins the thread, which can be inside the stop sequence: call
+`Step._idle.set()` first, as `Step.run()` does, or it waits for the escalation).
+`cancel()` returns whether the limit was up, and a timeout only counts if the
+target did not complete (a late firing is harmless). Steps: `StepModel.timeout`
+(any step type, resolved in `Step.setup()` by `common.timeout_value()`);
+`Step.run()` arms the watchdog and sets `StepResult.timeout_period`. Phases:
+`TestModel.pre_run_timeout`/`run_timeout`/`post_run_timeout` (inherited through
+`TestModel.timeout_setting`, where an explicit null is "no limit"), resolved in
+`Test.setup_steps()` (`_phase_timeout`: the test chain, then
+`settings.xeet.default_<name>`, then the built-in, only 300 s for post) into
+`Phase.timeout`; `Test._run_phase` arms `Phase.start_watchdog()` and sets
+`PhaseResult.timeout_period`. `PhaseResult.timed_out` covers both. Results:
+pre => `NotRun/PreTestTimeout`, main => `Failed/Timeout` (so `expected_failure`
+excuses it), post => notice only (`post_run_status`); a stop request
+(`Test.stop_requested`) wins over a timeout. `Phase.stop()` flags every step
+of the phase, so the steps that didn't start don't start. Fixture and condition
+steps get the step timeout through the same `Step.run()`.
 
 Phase semantics (`core/test.py`, `Test._exec_phase`):
 - `pre` (output dir `pre0`, stop-on-error) — failure => test
@@ -192,7 +214,9 @@ variables are unavailable to them by construction.
   `steps/__init__.py:_XSTEP_CLASSES`. Step code can't be trusted: calls
   into it are guarded, so an unexpected exception ends the step as
   incomplete instead of killing the runner thread. `Step.run()` itself
-  refuses to start after a stop request. A step that runs something long
+  refuses to start after a stop request, and enforces the step's `timeout`
+  (a base step field), which only needs the step to stop when asked. A step
+  that runs something long
   overrides `_stop(hard_stop)`: called with `False` to ask it to stop, and
   again with `True` if it is still running after `stop_grace` (`ExecStep`:
   SIGTERM, then SIGKILL, to the command's whole process group, which it
@@ -260,6 +284,11 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
 - `test_run_control.py` shows how to test aborts deterministically: dummy
   steps plus an `EventReporter` hook that calls `driver._stop_runners()`
   (the SIGINT handler), with no real signals or sleeps.
+- `test_timeouts.py` tests the time limits with a controllable probe step (it
+  runs for a given time, or until it is stopped), a fake stop target for the
+  `Watchdog`, and real processes for the graceful stop;
+  `test_process_group.py` tests that stopping a step takes its whole process
+  group down, through pid files and `/proc`.
 - `test_stop_sequence.py` tests steps stopped while they run: a probe step
   (put in `_XSTEP_CLASSES` by a fixture) that runs until stopped and records
   its `_stop(hard_stop)` calls.

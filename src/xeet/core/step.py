@@ -1,7 +1,8 @@
 import logging
 from . import system_var_name, RuntimeInfo
 from .result import StepResult, time_result
-from xeet.common import XeetVars, XeetException, yes_no_str
+from .watchdog import StepTarget, Watchdog
+from xeet.common import XeetVars, XeetException, XeetTimeout, timeout_value, yes_no_str
 from pydantic import BaseModel, ConfigDict, Field
 from typing import Any, Protocol, TYPE_CHECKING
 from threading import Lock, Event
@@ -17,6 +18,8 @@ class StepModel(BaseModel):
     base: str = ""
     step_type: str = Field("", validation_alias="type")
     name: str = ""
+    #  Seconds the step may run, before it's stopped. See Watchdog.
+    timeout: XeetTimeout | None = None
     parent: "StepModel | None" = Field(None, exclude=True)
 
     def set_parent(self, parent: "StepModel") -> None:
@@ -76,6 +79,7 @@ class Step:
         self.step_index = step_index
         self.xvars: XeetVars = None  # type: ignore
         self.output_dir = ""
+        self.timeout: float | None = None  # The resolved limit, set by setup()
         self.step_run_lock = Lock()
         self.stop_requested = False
         self.soft_stop_failed = False  # Set if the step's soft stop raised an exception
@@ -93,6 +97,7 @@ class Step:
             system_var_name("STEP_OUT_DIR"): self.output_dir,
             system_var_name("STEP_INDEX"): self.step_index,
         })
+        self.timeout = timeout_value(self.xvars, self.model.timeout, "timeout")
 
     @property
     def was_setup(self) -> bool:
@@ -126,6 +131,7 @@ class Step:
                 res.errmsg = "Stop requested before starting the step"
                 return res
             self._idle.clear()
+        watchdog = self._start_watchdog()
         try:
             os.makedirs(self.output_dir, exist_ok=True)
             res.completed = self._run(res)
@@ -134,8 +140,23 @@ class Step:
             res.errmsg = f"Unexpected error - {type(e).__name__}: {e}"
             self.error(f"{res.errmsg}\n{traceback.format_exc()}")
         finally:
+            #  The watchdog waits for a stop that is in progress, which ends when the step does
             self._idle.set()
+            expired = watchdog.cancel() if watchdog else False
+        #  A step that completed before the limit's stop reached it wasn't stopped for it
+        if watchdog and expired and not res.completed:
+            res.timeout_period = watchdog.limit
+            res.errmsg = f"Timeout expired after {watchdog.limit:g}s"
         return res
+
+    def _start_watchdog(self) -> Watchdog | None:
+        if not self.timeout:
+            return None
+        limit = self.timeout
+        watchdog = Watchdog(limit, StepTarget(self), lambda: self.warn(
+            f"Time limit of {limit:g}s is up, stopping the step"))
+        watchdog.start()
+        return watchdog
 
     @property
     def is_running(self) -> bool:

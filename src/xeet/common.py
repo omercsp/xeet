@@ -9,6 +9,7 @@ from functools import cache, wraps
 from dataclasses import dataclass
 from rich.text import Text
 from typing import Annotated
+import math
 import re
 import time
 import threading
@@ -17,6 +18,9 @@ import os
 
 _TOKEN_PATTERN = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 XeetToken = Annotated[str, Field(pattern=_TOKEN_PATTERN, min_length=1)]
+#  A time limit in seconds: a number, or a variable that is resolved when the limit is used (see
+#  timeout_value()). A string that can't be a variable reference is refused as early as possible.
+XeetTimeout = Annotated[float, Field(gt=0)] | Annotated[str, Field(pattern=r"^\$ref://|\{")]
 
 
 class XeetNoSuchVarException(XeetException):
@@ -267,6 +271,24 @@ def validate_str(v: str, min_len: int = -1, max_len: int = -1, strip: bool = Fal
         if not re.match(regex, v):
             return False
     return True
+
+
+#  Returns the time limit, in seconds, that a timeout setting stands for: the number it holds, or
+#  the number that the variable it refers to resolves to. None means that there is no limit. 'what'
+#  names the setting, for the error.
+def timeout_value(xvars: XeetVars, value: Any, what: str) -> float | None:
+    if value is None:
+        return None
+    resolved = xvars.expand(value)
+    try:
+        if isinstance(resolved, bool):
+            raise ValueError
+        limit = float(resolved)
+    except (TypeError, ValueError):
+        limit = math.nan
+    if not math.isfinite(limit) or limit <= 0:
+        raise XeetException(f"Invalid {what} '{resolved}', it must be a number of seconds above 0")
+    return limit
 
 
 #  Read the last n lines of a text file. Allows at most max_bytes to be read.

@@ -117,8 +117,12 @@
                 "timeout": {
                     "anyOf": [
                         {
-                            "minimum": 0,
+                            "exclusiveMinimum": 0,
                             "type": "number"
+                        },
+                        {
+                            "pattern": "^\\$ref://|\\{",
+                            "type": "string"
                         },
                         {
                             "type": "null"
@@ -268,8 +272,12 @@
                 "timeout": {
                     "anyOf": [
                         {
-                            "minimum": 0,
+                            "exclusiveMinimum": 0,
                             "type": "number"
+                        },
+                        {
+                            "pattern": "^\\$ref://|\\{",
+                            "type": "string"
                         },
                         {
                             "type": "null"
@@ -701,6 +709,57 @@
                     },
                     "title": "Run If",
                     "type": "array"
+                },
+                "pre_run_timeout": {
+                    "anyOf": [
+                        {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                        },
+                        {
+                            "pattern": "^\\$ref://|\\{",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Pre Run Timeout"
+                },
+                "run_timeout": {
+                    "anyOf": [
+                        {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                        },
+                        {
+                            "pattern": "^\\$ref://|\\{",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Run Timeout"
+                },
+                "post_run_timeout": {
+                    "anyOf": [
+                        {
+                            "exclusiveMinimum": 0,
+                            "type": "number"
+                        },
+                        {
+                            "pattern": "^\\$ref://|\\{",
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "default": null,
+                    "title": "Post Run Timeout"
                 },
                 "inherit_variables": {
                     "default": true,
