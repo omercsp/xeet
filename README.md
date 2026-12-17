@@ -22,6 +22,7 @@
 - **Parallel Execution**: Execute tests concurrently across worker threads with `-j/--jobs` (defaults to auto-detecting core count).
 - **Resource Pools & Concurrency Control**: Define shared resource pools (ports, database instances, accounts) and allocate them to tests to prevent contention or serialize specific tests during parallel execution.
 - **Fixtures**: Define named setup and teardown steps once, and have them run once per iteration for the tests that require them.
+- **Conditional Tests**: Decide whether a test runs with commands of your own (`run_if`), e.g. skip a test that doesn't fit the environment of the run.
 - **Parameter Matrix**: Define global matrix variables (lists of values) to automatically execute test suites across the full cartesian product of permutations.
 - **CI Results**: Write the results as JUnit XML with `--junit FILE`, for Jenkins, Bazel and other CI systems.
 - **Test Randomization**: Shuffle test execution order per iteration with `--randomize` to expose hidden inter-test dependencies.
@@ -174,6 +175,7 @@ A list of test descriptors.
 | `matrix` | `dict` | Test-scoped parameter matrix generating permutation variants. |
 | `resources` | `list[resource_req]` | Shared resources required by this test before execution. |
 | `fixtures` | `list[string]` | Names of the fixtures (defined under `settings.fixtures`) the test requires. |
+| `run_if` | `list[condition]` | Commands that decide whether the test runs (see [Conditional Tests](#conditional-tests)). Inherited from the base test if not set. |
 | `pre_run` | `list[step]` | Setup steps executed before the main phase. |
 | `run` | `list[step]` | Main test steps. |
 | `post_run` | `list[step]` | Tear-down steps executed after the main phase, also if the test failed or was stopped. |
@@ -526,7 +528,7 @@ A fixture definition accepts `setup`, `teardown` (at least one of them) and `sho
 ### 1. When Fixtures Run
 
 - **Once per run unit**: Each required fixture is set up once before the tests of every iteration (and every global matrix permutation), and torn down once after all of them ended, no matter how many tests require it. Fixtures run one at a time, never concurrently with tests or with each other.
-- **Only when needed**: Only fixtures required by the tests that are going to run are set up. Skipped tests don't require their fixtures.
+- **Only when needed**: Only fixtures required by the tests that are going to run are set up. Skipped tests don't require their fixtures, and neither do tests that their conditions keep from running (see [Conditional Tests](#conditional-tests)).
 - **Order**: Fixtures are set up in their definition order, and torn down in reverse order. The order in which a test lists its fixtures doesn't matter. With `include`, fixtures of included files come first, and a fixture overridden by the including file keeps its original position.
 - **Inheritance**: A test that doesn't set `fixtures` inherits them from its base test.
 
@@ -570,6 +572,52 @@ To run tests against an environment that's already set up, use `xeet run --no-fi
 
 ---
 
+## Conditional Tests
+
+`run_if` is a list of conditions that must hold for a test to run. A condition is a command, and its return code tells whether it holds. `xeet` knows nothing about what is checked, your commands do. That can be `test` or `grep` from your system, or scripts of your own, which make the same check easy to share between tests:
+
+```yaml
+tests:
+  - name: roce_only
+    fixtures: [sim]
+    run_if:
+      - cmd: 'test "{$E2_TRANSPORT}" = roce'
+        reason: "needs roce, this run uses '{$E2_TRANSPORT}'"
+      - cmd: "{XEET_ROOT}/scripts/variable_eq {$ML_RUNTIME} mcma_e2mlamp"   # a script of yours
+    run:
+      - cmd: "run_roce_checks.sh"
+```
+
+| Return code | Meaning |
+|---|---|
+| `0` | The condition holds. |
+| `1` | It doesn't hold. The test is `Skipped`, with the `reason`. |
+| Anything else | The condition couldn't be checked: another return code, a command that can't start, or a timeout. The test is `Not run` / `Test error`, and the message names the condition and shows the end of its output. |
+
+### 1. Conditions
+
+- **Fields**: A condition is an `exec` step (`cmd`, `cwd`, `env`, `env_file`, `use_os_env`, `use_shell`, `timeout`, `base`, ...) with an optional `reason`. Its return code is all that matters, so `allowed_rc`, `not_run_rcs` and the `expected_*` fields can't be set, also through `base`. The `reason` is set on the condition itself, not on a base step.
+- **Variables**: `{variables}` and `{$ENV}` are expanded in the command and in the `reason`, as in any `exec` step. Without a `reason`, the message names the condition.
+- **Order**: The conditions of a test are checked in order, until one doesn't hold. The rest aren't run.
+- **Output**: The output of a condition is kept in the test's output directory, in `cnd0`, `cnd1`, and so on.
+- **Timeout**: A condition has no timeout unless it sets `timeout`. Setting one is recommended.
+- **Inheritance**: A test that doesn't set `run_if` inherits it from its base test. A test that does replaces it, and `run_if: []` clears it.
+- **Precedence**: The conditions of a test marked with `skip` aren't checked. A test with an error in its configuration is reported with it, whatever its conditions say.
+
+### 2. When Conditions Run
+
+- **Before the fixtures**: The conditions of all the tests are checked before the fixtures are set up, once for every iteration and every global matrix permutation, one at a time. A condition can use the global variables, the matrix variables and the variables of its test, but not the variables of the resources the test obtains (`as_var`), nor what the fixtures create. A check that needs them belongs in `pre_run`.
+- **Skipped tests take nothing**: A test that its conditions keep from running doesn't require its fixtures nor obtain its resources. A fixture that only such tests require isn't set up, and a fixture that fails to set up can't turn their `Skipped` into `Fixture error`. Fixtures are still validated first, so a skipped test that requires an undefined fixture is an error.
+- **Interrupts**: `Ctrl-C`, `SIGTERM` and `--deadline` stop the condition that is running, and the run ends as usual.
+
+### 3. Results
+
+- **Skipped**: A test whose condition doesn't hold is `Skipped` with its reason, which doesn't affect the exit code. It is a `<skipped>` in the JUnit report.
+- **Not run**: A test whose condition couldn't be checked is `Not run` / `Test error` (or `Initialization error`, if the condition is invalid or its variables can't be resolved). Like any test that couldn't run, it sets exit code `2`, and ends a run with `--fail-fast`.
+- **Inspecting**: `xeet info` lists the conditions of a test, and `xeet info -x` resolves their variables.
+
+---
+
 ## JUnit Results
 
 `xeet run --junit FILE` writes the results of the run to `FILE` as JUnit XML, which CI systems such as Jenkins read to show the result of every test. Under Bazel, a wrapper script can pass the file Bazel expects: `xeet run --junit "$XML_OUTPUT_FILE"`.
@@ -582,8 +630,8 @@ To run tests against an environment that's already set up, use `xeet run --no-fi
 |---|---|
 | Passed, or failed as expected | A plain case |
 | Failed (including an unexpected pass) | `<failure>` |
-| Not run (including a pre-run error, a fixture error, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
-| Skipped | `<skipped>` with the reason |
+| Not run (including a pre-run error, a fixture error, a condition that couldn't be checked, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
+| Skipped (marked to be skipped, or a condition that doesn't hold) | `<skipped>` with the reason |
 
 - **Details**: The `type` of a failure or an error is the status shown by `xeet` (e.g. `Pre-test error`), its `message` is the first line of the reason, and its text is the whole reason, shortened if it's very long. For a test that failed or didn't run, `<system-out>` and `<system-err>` hold the last lines of the output of the step that failed, and where its files are. A test that passed carries no output. If its post-run steps failed, a notice about it is in `<system-out>`.
 - **Fixtures**: A fixture whose setup failed is a case of its own (`fixture:<name>:setup`), telling why the tests that require it didn't run. A failed teardown doesn't change any result, so it's not a case. It is mentioned in the `<system-err>` of the suite.

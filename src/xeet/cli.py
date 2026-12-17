@@ -1,5 +1,6 @@
 from xeet.core.test import Test
 from xeet.core.step import Step
+from xeet.core.condition import Conditions, REASON_KEY
 from xeet.core import TestsCriteria
 from xeet.core.driver import XeetSettings, _XeetDriver
 from xeet.core.matrix import Matrix
@@ -46,7 +47,24 @@ def _fixtures_info(driver: _XeetDriver, test: Test) -> str:
     return ", ".join(ret)
 
 
-def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = "") -> None:
+#  Returns the conditions of the test, or None if it has none. Resolves their variables if asked to,
+#  and returns the error if it failed to.
+def _conditions_info(driver: _XeetDriver, test: Test, setup: bool) -> tuple[Conditions | None, str]:
+    if test.error or not test.model.condition_list():
+        return None, ""
+    conditions = driver.conditions(test)
+    if not setup or conditions.error:
+        return conditions, ""
+    try:
+        for index in range(len(conditions.steps)):
+            conditions.setup_step(index)
+    except XeetException as e:
+        return conditions, f"error setting up the conditions - {e}"
+    return conditions, ""
+
+
+def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = "",
+               conditions: Conditions | None = None, conditions_error: str = "") -> None:
     console_width = _console_width(no_wrap)
 
     def print_val(title: str, value, break_lines: bool = True) -> None:
@@ -61,7 +79,7 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
                                  subsequent_indent=33 * " ", width=console_width)
             pr_info(escape(text))
 
-    def print_step_list(title: str, steps: list[Step]) -> None:
+    def print_step_list(title: str, steps: list[Step], reasons: list[str] | None = None) -> None:
         if not steps:
             if full_details:
                 print_val(title, "<empty list>")
@@ -69,6 +87,8 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
         pr_info(f"{title}:")
         for count, step in enumerate(steps):
             details = step.details(full=full_details, printable=True)
+            if reasons and reasons[count]:
+                details[REASON_KEY.capitalize()] = reasons[count]
             first_line = True
             for k, v in details.items():
                 if first_line:
@@ -91,6 +111,12 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
         print_val("Groups", ", ".join(test.model.groups))
     if fixtures:
         print_val("Fixtures", fixtures)
+    if conditions:
+        error = conditions.error or conditions_error
+        if error:
+            print_val("Run conditions", f"<{error}>")
+        else:
+            print_step_list("Run conditions", conditions.phase.steps, conditions.reason_texts)
     if test.model.aborts_on_failure():
         print_val("Abort on failure", yes_no_str(True))
     if test.model.matrix:
@@ -138,8 +164,10 @@ def show_test_info(conf: str, criteria: TestsCriteria, setup: bool, full_details
     for i, test in enumerate(tests):
         if i > 0:
             pr_info("-" * 80)
+        conditions, conditions_error = _conditions_info(driver, test, setup)
         _show_test(test, full_details=full_details, no_wrap=no_wrap,
-                   fixtures=_fixtures_info(driver, test))
+                   fixtures=_fixtures_info(driver, test), conditions=conditions,
+                   conditions_error=conditions_error)
 
 
 def list_groups(conf: str) -> None:

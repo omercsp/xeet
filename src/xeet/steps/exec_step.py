@@ -379,7 +379,7 @@ class ExecStep(Step):
             not_run_str = ",".join([str(x) for x in self.exec_model.not_run_rcs])
             err = f"return code {res.rc} is one of the not run return codes ({not_run_str})"
             self.notify(f"not run: {err}")
-            res.errmsg = err + self._output_tails(res)
+            res.errmsg = err + self.output_tails(res)
             return False
 
         res.rc_ok = isinstance(self.exec_model.allowed_rc, str) or \
@@ -396,11 +396,11 @@ class ExecStep(Step):
         if self.debug_mode:
             pr_info(f"RC verification failed: {err}")
 
-        res.errmsg = err + self._output_tails(res)
+        res.errmsg = err + self.output_tails(res)
         return True
 
     #  The tails of the output of the command, for a message about its return code
-    def _output_tails(self, res: ExecStepResult) -> str:
+    def output_tails(self, res: ExecStepResult) -> str:
         if self.output_behavior == _OutputBehavior.Unify:
             stdout_title = "output"
         else:

@@ -153,8 +153,10 @@ class TestResult(MeasuredResult):
     pre_run_res: PhaseResult = None  # type: ignore
     main_res: PhaseResult = None  # type: ignore
     post_run_res: PhaseResult = None  # type: ignore
+    cond_res: PhaseResult = None  # type: ignore
 
     def __post_init__(self):
+        self.cond_res = PhaseResult(name="Condition", test_result=self)
         self.pre_run_res = PhaseResult(name="Pre-run", test_result=self)
         self.main_res = PhaseResult(name="Run", test_result=self)
         self.post_run_res = PhaseResult(name="Post-run", test_result=self)
