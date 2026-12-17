@@ -3,6 +3,7 @@ from ut import ut_exec_defs
 from ut.ut_exec_defs import *
 from xeet.steps.exec_step import ExecStepModel, _OutputBehavior, ExecStepResult
 from xeet.core.result import TestStatus, TestPrimaryStatus, TestSecondaryStatus, TestResult
+import signal
 import tempfile
 import os
 import json
@@ -209,11 +210,13 @@ def test_timeout(xut: XeetUnittest):
     step_desc = gen_exec_step_desc(cmd=gen_sleep_cmd(1), timeout=timeout)  # 1 second sleep
     xut.add_test(TEST0, run=[step_desc], reset=True, save=True)
 
-    expected_step_res = ExecStepResult(completed=False, timeout_period=True)
-    status = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.TestErr)
+    #  The step is asked to stop first, so it ends by the signal, which its return code tells
+    expected_step_res = ExecStepResult(completed=False, timeout_period=True, rc=-signal.SIGTERM)
+    status = TestStatus(TestPrimaryStatus.Failed, TestSecondaryStatus.Timeout)
     expected = xut.gen_test_res(TEST0, status=status, main_results=[expected_step_res])
     res = xut.run_test(TEST0)
     assert_test_results_equal(res, expected)
+    assert res.status_reason == f"Run step #0 timed out after {timeout:g}s"
     assert res.duration >= timeout
     assert res.main_res.duration >= timeout
     assert res.main_res.steps_results[0].duration >= timeout
