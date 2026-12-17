@@ -3,6 +3,7 @@
 from .conf import XeetConfModel
 from .test import TestModel
 from .fixture import FixtureModel, FIXTURES_SETTINGS_KEY
+from .condition import ConditionModel, REJECTED_FIELDS
 from xeet.steps import xstep_classes
 from pydantic import AliasChoices, BaseModel
 from pydantic.fields import FieldInfo
@@ -15,6 +16,8 @@ import copy
 _HIDDEN_STEP_TYPES = {"dummy"}
 #  The fields that hold lists of steps
 _STEP_LISTS = {TestModel: ("pre_run", "run", "post_run"), FixtureModel: ("setup", "teardown")}
+#  The fields that hold lists of conditions
+_CONDITION_LISTS = {TestModel: ("run_if",)}
 #  The entry of the settings that, by convention, holds steps
 _COMMON_STEPS_KEY = "common_steps"
 _DEFS_PREFIX = "#/$defs/"
@@ -66,6 +69,19 @@ def _type_steps(defs: dict[str, dict], any_step: dict[str, Any]) -> None:
                 props[field]["items"] = copy.deepcopy(any_step)
 
 
+#  A condition is judged by its return code alone, so its fields that judge anything else are out
+def _type_conditions(defs: dict[str, dict]) -> None:
+    condition = {"$ref": _DEFS_PREFIX + ConditionModel.__name__}
+    for model, fields in _CONDITION_LISTS.items():
+        props = defs.get(model.__name__, {}).get("properties", {})
+        for field in fields:
+            if field in props:
+                props[field]["items"] = copy.deepcopy(condition)
+    props = defs.get(ConditionModel.__name__, {}).get("properties", {})
+    for field in REJECTED_FIELDS:
+        props.pop(field, None)
+
+
 def _describe_settings(schema: dict[str, Any], any_step: dict[str, Any]) -> None:
     settings = schema.get("properties", {}).get("settings")
     if settings is None:
@@ -99,9 +115,11 @@ def _prune_defs(schema: dict[str, Any]) -> None:
 
 def gen_schema(root: type[BaseModel]) -> dict[str, Any]:
     steps = [c.model_class() for t, c in xstep_classes().items() if t not in _HIDDEN_STEP_TYPES]
-    models = {m.__name__: m for m in (root, XeetConfModel, TestModel, *steps, FixtureModel)}
+    models = {m.__name__: m for m in (root, XeetConfModel, TestModel, *steps, FixtureModel,
+                                      ConditionModel)}
     #  A configuration is validated as the input of a model, so the schema is of that mode
-    _, out = models_json_schema([(m, "validation") for m in (root, *steps, FixtureModel)],
+    validated = (root, *steps, FixtureModel, ConditionModel)
+    _, out = models_json_schema([(m, "validation") for m in validated],
                                 ref_template=_DEFS_PREFIX + "{model}")
     defs: dict[str, dict] = out["$defs"]
     schema = defs.pop(root.__name__)
@@ -112,6 +130,7 @@ def gen_schema(root: type[BaseModel]) -> dict[str, Any]:
     _strip_internal_fields(named, models)
     _expand_aliases(named, models)
     _type_steps(named, any_step)
+    _type_conditions(named)
     _describe_settings(schema, any_step)
     _prune_defs(schema)
     return schema

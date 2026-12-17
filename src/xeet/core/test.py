@@ -68,6 +68,9 @@ class TestModel(BaseModel):
     #  Names of the fixtures the test requires (defined under 'settings.fixtures')
     fixtures: list[XeetToken] = Field(default_factory=list)
 
+    #  Conditions for the test to run, each a command. See core/condition.py
+    run_if: list[Any] = Field(default_factory=list)
+
     # Inheritance behavior
     inherit_variables: bool = True
     inherit_matrix: bool = True
@@ -163,6 +166,9 @@ class TestModel(BaseModel):
 
     def fixture_list(self) -> list[str]:
         return self._inherited_value("fixtures")
+
+    def condition_list(self) -> list[Any]:
+        return self._inherited_value("run_if")
 
     def aborts_on_failure(self) -> bool:
         return self._inherited_value("abort_on_failure")

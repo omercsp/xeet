@@ -40,8 +40,9 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 | `core/resource.py` | `ResourceModel`, `Resource`, `ResourcePool` — in-memory resource allocation pool (FIFO or by name) |
 | `core/matrix.py` | `Matrix`, `MatrixModel`, `MatrixPermutation` — cartesian product permutation generator |
 | `core/fixture.py` | `FixtureModel`, `Fixture` — named setup/teardown step lists defined under `settings.fixtures`, run by the driver around each permutation's tests |
-| `core/step.py` (`StepOwner`) | Protocol for whatever owns and runs steps (`Test`, `Fixture`): steps, phases and reporters may only use `step.owner`/`phase.owner` through it |
-| `core/stopper.py` | `StopSequence` — two-phase (soft, then hard) stop of the running steps of tests and fixtures |
+| `core/condition.py` | `Conditions` — a test's `run_if` list: commands (exec steps) whose return codes tell whether it runs; `ConditionsVerdict`; `ConditionModel` (schema only) |
+| `core/step.py` (`StepOwner`) | Protocol for whatever owns and runs steps (`Test`, `Fixture`, `Conditions`): steps, phases and reporters may only use `step.owner`/`phase.owner` through it |
+| `core/stopper.py` | `StopSequence` — two-phase (soft, then hard) stop of the running steps of tests, fixtures and conditions |
 | `steps/exec_step.py`, `steps/dummy_step.py` | The two built-in step types |
 | `reporters/` | `ConsolePrinter` (normal run output), `ConsoleDebugPrinter` (`--debug`), `JunitReporter` (`--junit FILE`) |
 
@@ -49,9 +50,10 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 
 `xrun` -> `run_tests` -> `xeet_driver(settings)` -> validate required
 fixtures -> for each iteration -> for each global matrix permutation ->
-fixtures setup pass -> for each test -> obtain resources (defer if busy) ->
-`Test.run()` -> `setup()` -> three phases (`pre`/`main`/`post`) -> per step
-`Step.run()` -> release resources -> fixtures teardown pass.
+conditions pass -> fixtures setup pass -> for each test -> obtain resources
+(defer if busy) -> `Test.run()` -> `setup()` -> three phases
+(`pre`/`main`/`post`) -> per step `Step.run()` -> release resources ->
+fixtures teardown pass.
 
 Fixtures (`_XeetDriver._setup_fixtures`/`_teardown_fixtures`, driver
 thread, sequential): only fixtures required by tests that will run (not
@@ -63,6 +65,22 @@ tests are all blocked is skipped. Every activated fixture is torn down
 (`td0`, **not** stop-on-error); teardown failure is a warning only.
 Undefined/invalid required fixtures raise before the run starts.
 `--no-fixtures` (`XeetRunSettings.fixtures`) skips both passes.
+
+Conditions (`_XeetDriver._check_conditions`, driver thread, sequential, before
+the fixtures pass, once per matrix permutation): a test with `run_if` gets a
+`Conditions` object (built on first use, cached in `test_conditions`) that runs
+each condition as an exec step of a `condition` phase (output dir `cnd<N>`, in
+the test's output dir), in the test's variables scope. Return code `0` = holds,
+`1` = doesn't (`Skipped` with the `reason`), anything else or a step that
+didn't complete = `NotRun/TestErr`; a condition that can't be built or set up
+is `NotRun/InitErr`. The first one that doesn't hold decides. The result is a
+`ConditionsVerdict` in `_TestsPool.conditions`, which the runner turns into
+the test's result (`TestResult.cond_res` has the condition steps' results). A
+test whose conditions didn't hold doesn't count as a user of its fixtures
+(`_setup_fixtures`), and doesn't obtain resources (`_TestsPool._next_test`).
+`skip` wins (its conditions aren't checked) and so does a test's own `error`.
+`ConditionModel` exists for the schema only: descriptors are validated as exec
+steps, with the `reason` taken out first and `REJECTED_FIELDS` refused.
 
 Phase semantics (`core/test.py`, `Test._exec_phase`):
 - `pre` (output dir `pre0`, stop-on-error) — failure => test
@@ -111,11 +129,13 @@ Run control (`core/driver.py`):
   isn't running.
 - Stopping is two-phase (`core/stopper.py:StopSequence`): all the running
   steps are asked to stop at once (a soft stop, which never waits, so it is
-  fine in a signal handler); then a coordinator thread (not the handler: a
-  fixture's step runs on the very thread the handler interrupts) forces the
-  steps still running after their `stop_grace`. The grace periods overlap,
-  so stopping N tests takes as long as the slowest, not the sum. Any caller
-  that must stop running tests (deadline, timeout) should use it.
+  fine in a signal handler; the targets are the tests in progress, the fixture
+  in progress, and the conditions being checked); then a coordinator thread
+  (not the handler: a fixture's step runs on the very thread the handler
+  interrupts) forces the steps still running after their `stop_grace`. The
+  grace periods overlap, so stopping N tests takes as long as the slowest, not
+  the sum. Any caller that must stop running tests (deadline, timeout) should
+  use it.
 - `_XeetDriver.run` always restores the previous SIGINT and SIGTERM
   handlers and fires `on_run_end` once, also when a runner raised. The
   error propagates afterwards; a reporter failing in `on_run_end` is only

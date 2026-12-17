@@ -4,6 +4,7 @@ from .result import (IterationResult, TestResult, TestPrimaryStatus, TestSeconda
 from .conf import xeet_conf
 from .event_logger import EventLogger
 from .test import TestModel, Test
+from .condition import Conditions, ConditionsVerdict
 from .fixture import Fixture, FIXTURES_SETTINGS_KEY
 from .stopper import StopSequence, StopTarget
 from .matrix import Matrix
@@ -72,6 +73,8 @@ class _TestsPool:
         self.info: Callable = log_info
         #  Tests that can't run because a fixture they require failed, mapped to the reason
         self.blocked: dict[str, str] = {}
+        #  What the conditions of the tests that have some said, for the current matrix permutation
+        self.conditions: dict[str, ConditionsVerdict] = {}
         #  Called by the runners with every test that failed
         self.on_failure: Callable[[Test], None] | None = None
 
@@ -79,6 +82,11 @@ class _TestsPool:
     @property
     def aborted(self) -> bool:
         return self.abort.is_set() or self.prmttn_abort.is_set()
+
+    #  Whether the conditions of the test decided that it doesn't run
+    def conditions_unmet(self, name: str) -> bool:
+        verdict = self.conditions.get(name)
+        return verdict is not None and not verdict.met
 
     #  Wakes up runners waiting for a test. Must be called after the abort was set.
     def stop(self) -> None:
@@ -111,7 +119,7 @@ class _TestsPool:
                 #  if test.error is set, it means that the test is not runnable
                 #  and should be skipped. No need to check for resources.
                 if not test.error and test.name not in self.blocked and \
-                        not test.obtain_resources():
+                        not self.conditions_unmet(test.name) and not test.obtain_resources():
                     self.info(f"resources not available for '{test.name}'")
                     continue
                 if i > 0:
@@ -209,9 +217,20 @@ class _TestRunner(Thread):
 
     def _run_test(self) -> TestResult:
         assert self.test is not None
+        res = self._test_result()
+        verdict = self.pool.conditions.get(self.test.name)
+        if verdict:
+            res.cond_res = verdict.phase_res
+        return res
+
+    def _test_result(self) -> TestResult:
+        assert self.test is not None
         self.test.build_steps()
         if self.test.error:
             return TestResult(test=self.test, status=_INIT_ERR_STTS, status_reason=self.test.error)
+        verdict = self.pool.conditions.get(self.test.name)
+        if verdict and not verdict.met:
+            return TestResult(test=self.test, status=verdict.status, status_reason=verdict.reason)
         blocked_reason = self.pool.blocked.get(self.test.name)
         if blocked_reason:
             return TestResult(test=self.test, status=_FIXTURE_ERR_STTS,
@@ -263,6 +282,8 @@ class _XeetDriver:
         self.curr_fixture: Fixture | None = None
         self.in_teardowns = False
         self.skip_teardowns = False
+        self.test_conditions: dict[str, Conditions] = {}  # Conditions built so far, by test name
+        self.curr_conditions: Conditions | None = None
 
         index = 0
         for d in self.conf.descs():
@@ -310,6 +331,7 @@ class _XeetDriver:
         tests = self.fetch_tests(run_settings.criteria)
         self.run_fixtures = self._required_fixtures(tests)
         self.curr_fixture = None
+        self.curr_conditions = None
         self.in_teardowns = False
         self.skip_teardowns = False
         self.abort = _RunAbort()
@@ -527,6 +549,7 @@ class _XeetDriver:
             self._running_stopped = False
             try:
                 self.runners = []
+                self._check_conditions()
                 self._setup_fixtures(mtrx_res, activated)
                 self.runners = [_TestRunner(i, self.pool, self.rti.notifier, mtrx_res) for i in
                                 range(self.threads)]
@@ -585,8 +608,8 @@ class _XeetDriver:
         self._stop_running()
         return True
 
-    #  Asks the tests and the fixture setup in progress to stop, once for a matrix permutation.
-    #  Returns False if they were already asked to.
+    #  Asks the tests, the conditions and the fixture setup in progress to stop, once for a matrix
+    #  permutation. Returns False if they were already asked to.
     def _stop_running(self) -> bool:
         with self._stop_lock:
             if self._running_stopped:
@@ -599,6 +622,9 @@ class _XeetDriver:
                 targets.append(test)
         if self.curr_fixture and not self.in_teardowns:
             targets.append(self.curr_fixture)
+        conditions = self.curr_conditions
+        if conditions:
+            targets.append(conditions)
         self._stop_targets(targets)
         return True
 
@@ -687,6 +713,38 @@ class _XeetDriver:
     def _requires_fixtures(test: Test) -> bool:
         return not (test.error or test.model.skip)
 
+    #  Returns the conditions of the test, built on first use
+    def conditions(self, test: Test) -> Conditions:
+        if test.name not in self.test_conditions:
+            self.test_conditions[test.name] = Conditions(test)
+        return self.test_conditions[test.name]
+
+    #  Checks the conditions of the tests of the matrix permutation, one test at a time, before the
+    #  fixtures are set up. A test that the conditions keep from running doesn't take its fixtures
+    #  up, and can't be blocked by them.
+    def _check_conditions(self) -> None:
+        self.pool.conditions = {}
+        for test in self.selected_tests:
+            if not self._requires_fixtures(test) or test.model.abstract or test.model.matrix:
+                continue
+            if not test.model.condition_list():
+                continue
+            conditions = self.conditions(test)
+            conditions.prepare()
+            #  Published to the stop requests before the run is checked for an abort, so that an
+            #  interrupt either stops the conditions, or is seen here.
+            self.curr_conditions = conditions
+            try:
+                if self.abort.is_set():
+                    return
+                verdict = conditions.evaluate()
+            finally:
+                self.curr_conditions = None
+            #  What an interrupted check said is of no use
+            if self.abort.is_set():
+                return
+            self.pool.conditions[test.name] = verdict
+
     #  Returns the fixtures required by the given tests, in definition order. Raises an exception
     #  if a required fixture isn't defined or is invalid.
     def _required_fixtures(self, tests: list[Test]) -> list[Fixture]:
@@ -729,7 +787,7 @@ class _XeetDriver:
             fixture_res.set_start_time()
             mtrx_res.add_fixture_result(fixture_res)
             users = [name for name in self.fixture_users[fixture.name]
-                     if name not in self.pool.blocked]
+                     if name not in self.pool.blocked and not self.pool.conditions_unmet(name)]
             if self.abort.is_set():
                 fixture_res.skip_reason = "Run aborted"
             elif not users:
