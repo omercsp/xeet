@@ -248,4 +248,4 @@ tests:
     run:
       - cmd: "{sleep_cmd} 1"
         timeout: 0.5
-    groups: [not_run]
+    groups: [failing]

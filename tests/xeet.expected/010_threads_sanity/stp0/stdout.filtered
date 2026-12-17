@@ -31,7 +31,7 @@
 028_inherit_abstract_post_run_good           [Passed]
 029_inherit_abstract_post_run_bad            [Passed]
 031_for_info                                 [Passed]
-032_timeout_fail                             [Not run] Test error
+032_timeout_fail                             [Failed] Timed out
 ========
 Duration: X.XXXs
 Expected failure: 1
@@ -42,7 +42,8 @@ Passed: 16
 Pre-test error: 3
 Skipped: 2
 Summary:
-Test error: 2
+Test error: 1
 Threads used per iteration: 4
+Timed out: 1
 Total iterations: 1
 Unexpected pass: 1
