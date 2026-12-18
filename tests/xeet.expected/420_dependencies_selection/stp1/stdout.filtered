@@ -1,0 +1,22 @@
+
+Starting Xeet
+=============
+Running tests: 001_job_a, 003_job_b
+
+
+Iteration #0/0
+001_job_a                                    [Not run] Dependency failed
+dependency '002_boot' is excluded
+
+003_job_b                                    [Not run] Dependency failed
+dependency '001_job_a' didn't pass (Dependency failed)
+
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Dependency failed (2): 001_job_a, 003_job_b
+Duration: X.XXXs
+

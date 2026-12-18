@@ -1,0 +1,72 @@
+include: [xeet_base.yaml]
+tests:
+  #  A canary and the tests that need it. They are declared against their order.
+  - name: 001_job_a
+    short_desc: Needs the canary
+    depends_on: [002_boot]
+    run:
+      - cmd: "{echo_cmd} job a"
+  - name: 002_boot
+    short_desc: The canary
+    run:
+      - cmd: "{echo_cmd} booted"
+  - name: 003_job_b
+    short_desc: Needs the canary, and the first job
+    depends_on: [002_boot, 001_job_a]
+    run:
+      - cmd: "{echo_cmd} job b"
+
+  #  A prerequisite that fails
+  - name: 010_broken_boot
+    run:
+      - cmd: "{false_cmd}"
+  - name: 011_needs_broken_boot
+    depends_on: [010_broken_boot]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 012_needs_the_one_before
+    depends_on: [011_needs_broken_boot]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 013_report
+    short_desc: Only has to come after the prerequisite
+    depends_on:
+      - test: 010_broken_boot
+        require: completed
+    run:
+      - cmd: "{echo_cmd} report"
+
+  #  Prerequisites that are skipped
+  - name: 020_switched_off
+    skip: true
+    skip_reason: switched off
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 021_needs_switched_off
+    depends_on: [020_switched_off]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 022_wrong_lane
+    run_if:
+      - cmd: "{false_cmd}"
+        reason: needs another lane
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 023_needs_wrong_lane
+    depends_on: [022_wrong_lane]
+    run:
+      - cmd: "{echo_cmd} never"
+
+  #  Dependencies that can't be used
+  - name: 030_unknown
+    depends_on: [no_such_test]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 031_cycle_a
+    depends_on: [032_cycle_b]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 032_cycle_b
+    depends_on: [031_cycle_a]
+    run:
+      - cmd: "{echo_cmd} never"

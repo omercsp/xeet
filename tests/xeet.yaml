@@ -20,6 +20,7 @@ variables:
   conditions_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions.yaml'
   conditions_deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions_deadline.yaml'
   timeouts_run_cmd: '{run_base_cmd} -c testbed/xeet_timeouts.yaml'
+  dependencies_run_cmd: '{run_base_cmd} -c testbed/xeet_dependencies.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -292,3 +293,23 @@ tests:
       - cmd: '{timeouts_run_cmd}'
         base: settings.base_test_step
         allowed_rc: [3]
+  - name: 419_dependencies
+    short_desc: Tests run after the tests they depend on, and only if those passed
+    groups: [dependencies, run]
+    run:
+      - cmd: '{dependencies_run_cmd}'
+        base: settings.base_test_step
+        allowed_rc: [3]
+  - name: 420_dependencies_selection
+    short_desc: A run adds the tests that the selected tests depend on, unless told not to
+    groups: [dependencies, run]
+    run:
+      - cmd: '{dependencies_run_cmd} -t 003_job_b'
+        base: settings.base_test_step
+      - cmd: '{dependencies_run_cmd} -t 003_job_b -T 002_boot'
+        base: settings.base_test_step
+        allowed_rc: [2]
+      - cmd: '{dependencies_run_cmd} -t 003_job_b --no-deps'
+        base: settings.base_test_step
+      - cmd: '{dependencies_run_cmd} -t 013_report -T 010_broken_boot'
+        base: settings.base_test_step
