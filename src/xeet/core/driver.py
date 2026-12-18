@@ -14,7 +14,7 @@ from pydantic import ValidationError
 from .events import EventNotifier
 from xeet import XeetException
 from xeet.log import log_info, log_error
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from threading import Thread, Event, Condition, RLock, Timer
 from signal import signal, SIGINT, SIGTERM
 from functools import cache, cached_property
@@ -498,6 +498,8 @@ class _XeetDriver:
                             criteria=run_settings.criteria)
         self.rti.set_run_settings(run_settings)
         tests = self.fetch_tests(run_settings.criteria)
+        if run_settings.deps:
+            tests = self._with_dependencies(tests, run_settings.criteria)
         self.run_fixtures = self._required_fixtures(tests)
         self.curr_fixture = None
         self.curr_conditions = None
@@ -505,6 +507,7 @@ class _XeetDriver:
         self.skip_teardowns = False
         self.abort = _RunAbort()
         self.pool = _TestsPool(tests, run_settings.jobs, self.abort)
+        self.pool.ignore_missing_deps = not run_settings.deps
         self.pool.on_failure = self._on_test_failure
         self.selected_tests = tests
         self.fail_fast = run_settings.fail_fast
@@ -654,6 +657,23 @@ class _XeetDriver:
         ret = [test for test in tests.values()]
         ret.sort(key=lambda t: t.index)
         return ret
+
+    #  Returns the tests, and the tests that they depend on, and so on, as long as the criteria
+    #  don't exclude them. An excluded test that others depend on isn't run, and they know it.
+    def _with_dependencies(self, tests: list[Test], criteria: TestsCriteria) -> list[Test]:
+        everything = replace(criteria, names=[], fuzzy_names=[], include_groups=[])
+        allowed = {test.name for test in self.fetch_tests(everything)}
+        selected = {test.name: test for test in tests}
+        todo = list(tests)
+        while todo:
+            for dep in todo.pop().dependencies:
+                if dep.target in selected or dep.target not in allowed:
+                    continue
+                selected[dep.target] = self.test_by_name[dep.target]
+                todo.append(selected[dep.target])
+        if len(selected) == len(tests):
+            return tests
+        return sorted(selected.values(), key=lambda test: test.index)
 
     def _test_model(self, desc: dict, inherited: set[str] | None = None) -> TestModel:
         name = desc.get("name")
