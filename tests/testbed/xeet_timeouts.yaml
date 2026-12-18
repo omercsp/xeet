@@ -1,0 +1,80 @@
+include: [xeet_base.yaml]
+variables:
+  limit: 0.3
+settings:
+  xeet:
+    default_run_timeout: 0.3
+#  The tests that have to pass have a limit that they can't exceed, and the others, that they have
+#  to, a limit that is short, so that the outcome doesn't depend on how fast the machine is.
+tests:
+  #  The limit of a phase
+  - name: 001_pre_run_timeout
+    pre_run_timeout: 0.3
+    pre_run:
+      - cmd: "{sleep_cmd} 30"
+    run:
+      - cmd: "{echo_cmd} never"
+    post_run:
+      - cmd: "{echo_cmd} cleaning up"
+  - name: 002_run_timeout
+    run_timeout: 0.3
+    run:
+      - cmd: "{sleep_cmd} 30"
+      - cmd: "{echo_cmd} never"
+  - name: 003_post_run_timeout
+    run_timeout: 30
+    post_run_timeout: 0.3
+    run:
+      - cmd: "{echo_cmd} ran"
+    post_run:
+      - cmd: "{sleep_cmd} 30"
+      - cmd: "{echo_cmd} never"
+
+  #  The limit of a step
+  - name: 004_step_timeout_in_run
+    run_timeout: 30
+    run:
+      - cmd: "{sleep_cmd} 30"
+        timeout: 0.3
+  - name: 005_step_timeout_in_pre_run
+    run_timeout: 30
+    pre_run:
+      - cmd: "{sleep_cmd} 30"
+        timeout: 0.3
+    run:
+      - cmd: "{echo_cmd} never"
+
+  #  Where a limit comes from
+  - name: 010_limit_from_the_settings
+    run:
+      - cmd: "{sleep_cmd} 30"
+  - name: 011_limit_from_a_variable
+    run_timeout: "{limit}"
+    run:
+      - cmd: "{sleep_cmd} 30"
+  - name: 012_no_limit
+    run_timeout: null
+    run:
+      - cmd: "{echo_cmd} ran"
+  - name: 013_invalid_limit
+    run_timeout: "{no_such_variable}"
+    run:
+      - cmd: "{echo_cmd} never"
+
+  #  What a timeout is
+  - name: 020_expected_failure
+    expected_failure: true
+    run_timeout: 0.3
+    run:
+      - cmd: "{sleep_cmd} 30"
+  - name: 021_within_the_limits
+    pre_run_timeout: 30
+    run_timeout: 30
+    post_run_timeout: 30
+    pre_run:
+      - cmd: "{echo_cmd} preparing"
+    run:
+      - cmd: "{echo_cmd} ran"
+        timeout: 30
+    post_run:
+      - cmd: "{echo_cmd} cleaning up"

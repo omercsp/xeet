@@ -1,0 +1,42 @@
+Name:                            001_pre_run_timeout
+Pre-run timeout:                 0.3s
+Pre-run steps:
+ - [0] Step type:                exec
+       Command:                  {sleep_cmd} 30
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} never
+Post-run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} cleaning up
+--------------------------------------------------------------------------------
+Name:                            003_post_run_timeout
+Run timeout:                     30s
+Post-run timeout:                0.3s
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} ran
+Post-run steps:
+ - [0] Step type:                exec
+       Command:                  {sleep_cmd} 30
+ - [1] Step type:                exec
+       Command:                  {echo_cmd} never
+--------------------------------------------------------------------------------
+Name:                            004_step_timeout_in_run
+Run timeout:                     30s
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {sleep_cmd} 30
+       Timeout:                  0.3
+--------------------------------------------------------------------------------
+Name:                            011_limit_from_a_variable
+Run timeout:                     {limit}
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {sleep_cmd} 30
+--------------------------------------------------------------------------------
+Name:                            012_no_limit
+Run timeout:                     no limit
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} ran
