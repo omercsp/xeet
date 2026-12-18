@@ -18,8 +18,6 @@
   <MSG:
   ↳ <MSG>
     ↳ <MSG>
-- Add test dependcies, so that a test can be run only if another test ran. Additonal constraint can extend this
-  relationship to only run if the previous test passed. Beware of loop dependencies.
 - Add strict ordering of tests when run by name. Should rely on the depency system: when strict ordering is set,
   create an implicit dependency between the tests, so that the next test can only run if the previous one ran.
 - Add named searches, so common search results can be cached and reused.
