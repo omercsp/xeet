@@ -199,6 +199,7 @@ class _BusyTest:
     def __init__(self, name: str) -> None:
         self.name = name
         self.error = ""
+        self.dependencies: list = []
 
     def obtain_resources(self) -> bool:
         return False
