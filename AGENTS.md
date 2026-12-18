@@ -104,6 +104,16 @@ excuses it), post => notice only (`post_run_status`); a stop request
 of the phase, so the steps that didn't start don't start. Fixture and condition
 steps get the step timeout through the same `Step.run()`.
 
+Dependencies (`TestModel.depends_on`, a list of names or `DependencyModel`
+with `require` passed|completed; inherited as a whole list, `[]` clears):
+`_XeetDriver._resolve_dependencies` runs once, after all the tests are built,
+and fills `Test.dependencies` (`Dependency(target, require)`) with the tests
+that the names stand for: a test with a matrix stands for all its permutation
+tests, `name:N` for one. A bad dependency (unknown, abstract, a matrix without
+permutations, self, a cycle: `_mark_dependency_cycles`, iterative DFS, the
+error names the cycle) is a `Test.error`, so `NotRun/InitErr`; what depends on
+such a test is not an error, it just doesn't run.
+
 Phase semantics (`core/test.py`, `Test._exec_phase`):
 - `pre` (output dir `pre0`, stop-on-error) — failure => test
   `NotRun/PreTestErr`

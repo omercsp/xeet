@@ -46,6 +46,13 @@ class DependencyModel(BaseModel):
     require: Requirement = Requirement.Passed
 
 
+#  A dependency of a test, resolved to a test that can run
+@dataclass
+class Dependency:
+    target: str
+    require: Requirement
+
+
 class _ResouceRequiremnt(BaseModel):
     model_config = ConfigDict(extra='forbid')
     pool: XeetToken
@@ -282,6 +289,8 @@ class Test:
         self.obtained_resources: list[Resource] = []
         self.obtained_vars: list[str] = []
         self.prmmtn_tests: list[Test] = list()
+        #  What the test depends on, as tests that can run. Resolved once all the tests are known.
+        self.dependencies: list[Dependency] = []
 
         self.base = self.model.base
         self.error = model.error

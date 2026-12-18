@@ -3,7 +3,7 @@ from .result import (IterationResult, TestResult, TestPrimaryStatus, TestSeconda
                      MtrxResult, TestStatus, FixtureResult, time_result)
 from .conf import xeet_conf
 from .event_logger import EventLogger
-from .test import TestModel, Test
+from .test import TestModel, Test, Dependency
 from .condition import Conditions, ConditionsVerdict
 from .fixture import Fixture, FIXTURES_SETTINGS_KEY
 from .stopper import StopSequence, StopTarget
@@ -307,6 +307,77 @@ class _XeetDriver:
                 test.prmmtn_tests.append(prmttn_test)
                 self._add_test(prmttn_test)
                 index += 1
+        self._resolve_dependencies()
+
+    #  Finds the tests that the tests depend on, so that the tests are scheduled by them. A test
+    #  with an invalid dependency, or in a dependency cycle, can't run. The tests that depend on
+    #  such a test aren't invalid, they just don't run, as the test they depend on didn't pass.
+    def _resolve_dependencies(self) -> None:
+        for test in self.tests:
+            if test.error or test.model.abstract or test.model.matrix:
+                continue
+            for dep in test.model.dependency_list():
+                try:
+                    targets = self._dependency_targets(test, dep.test)
+                except XeetException as e:
+                    test.error = str(e)
+                    test.dependencies = []
+                    break
+                test.dependencies.extend(Dependency(target, dep.require) for target in targets)
+        self._mark_dependency_cycles()
+
+    #  Returns the names of the tests that a dependency on the named test stands for
+    def _dependency_targets(self, test: Test, name: str) -> list[str]:
+        target = self.test_by_name.get(name)
+        if target is None:
+            raise XeetException(f"Dependency '{name}' not found")
+        if target.model.abstract:
+            raise XeetException(f"Dependency '{name}' is abstract")
+        names = [name]
+        if target.model.matrix:
+            #  A test with a matrix stands for its permutations, which are the tests that run
+            if target.error:
+                raise XeetException(f"Dependency '{name}' is invalid - {target.error}")
+            if not target.prmmtn_tests:
+                raise XeetException(f"Dependency '{name}' has no permutations")
+            names = [prmttn_test.name for prmttn_test in target.prmmtn_tests]
+        if test.name in names:
+            raise XeetException(f"Test '{test.name}' depends on itself")
+        return names
+
+    #  Gives an error to the tests that are in a dependency cycle, naming it
+    def _mark_dependency_cycles(self) -> None:
+        graph = {test.name: [dep.target for dep in test.dependencies]
+                 for test in self.tests if test.dependencies}
+        done: set[str] = set()
+        for root in graph:
+            if root in done:
+                continue
+            path = [root]
+            position = {root: 0}  # Where each test of the path is in it
+            stack = [iter(graph[root])]
+            while stack:
+                target = next(stack[-1], None)
+                if target is None:
+                    stack.pop()
+                    name = path.pop()
+                    del position[name]
+                    done.add(name)
+                    continue
+                if target in position:
+                    self._fail_dependency_cycle(path[position[target]:] + [target])
+                    continue
+                if target in done or target not in graph:
+                    continue
+                position[target] = len(path)
+                path.append(target)
+                stack.append(iter(graph[target]))
+
+    def _fail_dependency_cycle(self, cycle: list[str]) -> None:
+        error = f"Dependency cycle: {' -> '.join(cycle)}"
+        for name in cycle[:-1]:
+            test = self.test_by_name[name]
+            test.error = test.error or error
 
     def _add_test(self, test: Test) -> None:
         self.tests.append(test)
