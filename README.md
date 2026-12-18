@@ -183,6 +183,7 @@ A list of test descriptors.
 | `matrix` | `dict` | Test-scoped parameter matrix generating permutation variants. |
 | `resources` | `list[resource_req]` | Shared resources required by this test before execution. |
 | `fixtures` | `list[string]` | Names of the fixtures (defined under `settings.fixtures`) the test requires. |
+| `depends_on` | `list[string \| dependency]` | The tests that this one depends on. Inherited from the base test if not set. |
 | `run_if` | `list[condition]` | Commands that decide whether the test runs (see [Conditional Tests](#conditional-tests)). Inherited from the base test if not set. |
 | `pre_run` | `list[step]` | Setup steps executed before the main phase. |
 | `run` | `list[step]` | Main test steps. |
