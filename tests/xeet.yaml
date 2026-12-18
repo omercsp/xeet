@@ -17,6 +17,9 @@ variables:
   stop_early_run_cmd: '{run_base_cmd} -c testbed/xeet_stop_early.yaml'
   stop_early_info_cmd: '{base_cmd} info -c testbed/xeet_stop_early.yaml'
   not_run_rcs_run_cmd: '{run_base_cmd} -c testbed/xeet_not_run_rcs.yaml'
+  conditions_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions.yaml'
+  conditions_info_cmd: '{base_cmd} info -c testbed/xeet_conditions.yaml'
+  conditions_deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions_deadline.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -362,3 +365,25 @@ tests:
       - cmd: '{not_run_rcs_run_cmd}'
         base: settings.base_test_step
         allowed_rc: [3]
+  - name: 414_conditions
+    short_desc: Tests run only if their conditions hold, and say why they didn't
+    groups: [conditions, run]
+    run:
+      - cmd: '{conditions_run_cmd}'
+        base: settings.base_test_step
+        allowed_rc: [2]
+  - name: 415_conditions_info
+    short_desc: Info shows the conditions of a test, and expands them
+    groups: [conditions, info]
+    run:
+      - cmd: '{conditions_info_cmd} -t 004_reason_with_variable,013_not_allowed_field'
+        base: settings.base_test_step
+      - cmd: '{conditions_info_cmd} -x -t 004_reason_with_variable'
+        base: settings.base_test_step
+  - name: 416_conditions_deadline
+    short_desc: A deadline stops the condition that is checked, and aborts the run
+    groups: [conditions, deadline, run]
+    run:
+      - cmd: '{conditions_deadline_run_cmd} --deadline 1'
+        base: settings.base_test_step
+        allowed_rc: [2]
