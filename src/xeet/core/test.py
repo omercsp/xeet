@@ -8,7 +8,7 @@ from xeet.common import (XeetException, XeetVars, XeetToken, XeetVarsModel, Xeet
                          timeout_value)
 from xeet.steps import get_xstep_class, gen_step_model
 from xeet.core.matrix import Matrix, MatrixModel
-from typing import Any, Callable
+from typing import Annotated, Any, Callable
 from functools import cached_property
 from pydantic import Field, ConfigDict, AliasChoices, model_validator, BaseModel
 from enum import Enum
@@ -28,6 +28,22 @@ class StepsInheritType(str, Enum):
     Prepend = "prepend"
     Append = "append"
     Replace = "replace"
+
+
+class Requirement(str, Enum):
+    Passed = "passed"  # The other test has to pass for the test to run
+    Completed = "completed"  # The test runs after the other one ended, however it ended
+
+
+#  The name of a test that another test depends on. A test with a matrix stands for all of its
+#  permutations, and a permutation is named by its test and its index.
+_DependencyName = Annotated[str, Field(pattern=r"^[a-zA-Z0-9_-]+(:[0-9]+)?$")]
+
+
+class DependencyModel(BaseModel):
+    model_config = ConfigDict(extra='forbid')
+    test: _DependencyName
+    require: Requirement = Requirement.Passed
 
 
 class _ResouceRequiremnt(BaseModel):
@@ -82,6 +98,9 @@ class TestModel(BaseModel):
     run_timeout: XeetTimeout | None = None
     post_run_timeout: XeetTimeout | None = None
 
+    #  The tests that this one depends on. A name alone is a dependency that has to pass.
+    depends_on: list[_DependencyName | DependencyModel] = Field(default_factory=list)
+
     # Inheritance behavior
     inherit_variables: bool = True
     inherit_matrix: bool = True
@@ -112,6 +131,10 @@ class TestModel(BaseModel):
 
         if len(set(self.fixtures)) != len(self.fixtures):
             raise ValueError("Fixture names must be unique")
+
+        dependencies = [d if isinstance(d, str) else d.test for d in self.depends_on]
+        if len(set(dependencies)) != len(dependencies):
+            raise ValueError("Dependency names must be unique")
 
         groups = []
         for g in self.groups:
@@ -180,6 +203,10 @@ class TestModel(BaseModel):
 
     def condition_list(self) -> list[Any]:
         return self._inherited_value("run_if")
+
+    def dependency_list(self) -> list[DependencyModel]:
+        return [DependencyModel(test=d) if isinstance(d, str) else d
+                for d in self._inherited_value("depends_on")]
 
     #  Returns whether the test, or a test it inherits from, sets the field, and its value
     def timeout_setting(self, name: str) -> tuple[bool, Any]:

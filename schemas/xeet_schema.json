@@ -251,6 +251,25 @@
             "title": "ConditionModel",
             "type": "object"
         },
+        "DependencyModel": {
+            "additionalProperties": false,
+            "properties": {
+                "test": {
+                    "pattern": "^[a-zA-Z0-9_-]+(:[0-9]+)?$",
+                    "title": "Test",
+                    "type": "string"
+                },
+                "require": {
+                    "$ref": "#/$defs/Requirement",
+                    "default": "passed"
+                }
+            },
+            "required": [
+                "test"
+            ],
+            "title": "DependencyModel",
+            "type": "object"
+        },
         "ExecStepModel": {
             "additionalProperties": false,
             "properties": {
@@ -508,6 +527,14 @@
             "title": "FixtureModel",
             "type": "object"
         },
+        "Requirement": {
+            "enum": [
+                "passed",
+                "completed"
+            ],
+            "title": "Requirement",
+            "type": "string"
+        },
         "ResourceModel": {
             "properties": {
                 "value": {
@@ -760,6 +787,21 @@
                     ],
                     "default": null,
                     "title": "Post Run Timeout"
+                },
+                "depends_on": {
+                    "items": {
+                        "anyOf": [
+                            {
+                                "pattern": "^[a-zA-Z0-9_-]+(:[0-9]+)?$",
+                                "type": "string"
+                            },
+                            {
+                                "$ref": "#/$defs/DependencyModel"
+                            }
+                        ]
+                    },
+                    "title": "Depends On",
+                    "type": "array"
                 },
                 "inherit_variables": {
                     "default": true,

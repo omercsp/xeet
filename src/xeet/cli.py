@@ -1,4 +1,4 @@
-from xeet.core.test import Test
+from xeet.core.test import Test, Requirement
 from xeet.core.step import Step
 from xeet.core.condition import Conditions, REASON_KEY
 from xeet.core import TestsCriteria
@@ -124,6 +124,11 @@ def _show_test(test: Test, full_details: bool, no_wrap: bool, fixtures: str = ""
             print_val("Run conditions", f"<{error}>")
         else:
             print_step_list("Run conditions", conditions.phase.steps, conditions.reason_texts)
+    dependencies = test.model.dependency_list()
+    if dependencies:
+        print_val("Depends on", ", ".join(
+            dep.test if dep.require == Requirement.Passed else f"{dep.test} ({dep.require.value})"
+            for dep in dependencies))
     for phase, title in (("pre_run", "Pre-run timeout"), ("run", "Run timeout"),
                          ("post_run", "Post-run timeout")):
         is_set, timeout = test.model.timeout_setting(f"{phase}_timeout")
