@@ -1,0 +1,19 @@
+
+Starting Xeet
+=============
+Running tests: 001_job_a, 002_boot, 003_job_b
+
+
+Iteration #0/0
+002_boot                                     [Passed]
+001_job_a                                    [Passed]
+003_job_b                                    [Passed]
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Passed (3): 002_boot, 001_job_a, 003_job_b
+Duration: X.XXXs
+
