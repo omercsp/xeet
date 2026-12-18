@@ -83,6 +83,11 @@ def test_fixtures_are_in_the_schema():
     assert fixtures["additionalProperties"] == {"$ref": "#/$defs/FixtureModel"}
 
 
+#  What the testbed has, on purpose, that the schema refuses, as (file, message): a setting that
+#  doesn't exist, and a field that a condition can't have
+_INVALID_ON_PURPOSE = (("", "bad_setting"), ("xeet_conditions.yaml", "'allowed_rc' was unexpected"))
+
+
 def test_schema_validates_the_configurations_of_the_repo():
     validator = _validator()
     root = project_root()
@@ -91,9 +96,22 @@ def test_schema_validates_the_configurations_of_the_repo():
     for path in sorted(paths):
         with open(path) as f:
             doc = yaml.safe_load(f)
-        #  The testbed has a test with a setting that doesn't exist, on purpose
-        errors = [e.message for e in validator.iter_errors(doc) if "bad_setting" not in e.message]
+        errors = [e.message for e in validator.iter_errors(doc)
+                  if not any(name in path and text in e.message
+                             for name, text in _INVALID_ON_PURPOSE)]
         assert not errors, f"{os.path.relpath(path, root)}: {errors[:3]}"
+
+
+@pytest.mark.parametrize("field, valid", [
+    ({"reason": "another lane"}, True),
+    ({"timeout": 5}, True),
+    ({"allowed_rc": [0, 1]}, False),
+    ({"not_run_rcs": [2]}, False),
+    ({"expected_stdout": "x"}, False),
+])
+def test_schema_validates_conditions(field: dict, valid: bool):
+    doc = {"tests": [{"name": "t", "run_if": [{"cmd": "true", **field}]}]}
+    assert _validator().is_valid(doc) == valid
 
 
 @pytest.mark.parametrize("step, valid", [

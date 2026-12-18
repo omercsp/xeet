@@ -1,0 +1,20 @@
+include: [xeet_base.yaml]
+settings:
+  fixtures:
+    env:
+      setup:
+        - cmd: "{echo_cmd} booting"
+      teardown:
+        - cmd: "{echo_cmd} shutting down"
+tests:
+  - name: 001_long_condition
+    fixtures: [env]
+    run_if:
+      - cmd: "{sleep_cmd} 30"
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 002_never_checked
+    run_if:
+      - cmd: "{true_cmd}"
+    run:
+      - cmd: "{echo_cmd} never"

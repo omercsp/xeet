@@ -1,0 +1,8 @@
+Name:                            004_reason_with_variable
+Run conditions:
+ - [0] Step type:                exec
+       Command:                  python3 __XEET_ROOT__/testbed/../../scripts/testing/rc.py 1
+       Reason:                   this lane is roce, and the test needs another one
+Run steps:
+ - [0] Step type:                exec
+       Command:                  python3 __XEET_ROOT__/testbed/../../scripts/testing/echo.py never
