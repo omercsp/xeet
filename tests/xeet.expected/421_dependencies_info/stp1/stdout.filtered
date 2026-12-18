@@ -1,0 +1,6 @@
+Name:                            013_report
+Short description:               Only has to come after the prerequisite
+Depends on:                      010_broken_boot (completed)
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} report

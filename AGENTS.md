@@ -362,7 +362,10 @@ the (filtered) captured output against golden files.
   `xeet_timeouts.yaml` — the time limits of phases and steps, where they come
   from, and what they end in (`417_*`, `418_*`). The tests that have to time
   out have short limits and the others long ones, so a slow machine can't
-  change an outcome.
+  change an outcome;
+  `xeet_dependencies.yaml` — tests that depend on others: a failed, a skipped
+  and an invalid prerequisite, run with one job so that the order is the same
+  every time, and what a run adds or leaves out (`419_*`–`421_*`).
 - Golden files live in `tests/xeet.expected/` (tracked); actual runs land
   in `tests/xeet.out/` (gitignored). `output_filters` on the outer steps
   scrub `{XEET_ROOT}` -> `__XEET_ROOT__` and durations -> `X.XXXs` for

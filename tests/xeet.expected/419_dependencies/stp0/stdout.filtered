@@ -1,0 +1,55 @@
+
+Starting Xeet
+=============
+Running tests: 001_job_a, 002_boot, 003_job_b, 010_broken_boot, 011_needs_broken_boot, 012_needs_the_one_before, 013_report, 020_switched_off, 021_needs_switched_off, 022_wrong_lane, 023_needs_wrong_lane, 030_unknown, 031_cycle_a, 032_cycle_b
+
+
+Iteration #0/0
+002_boot                                     [Passed]
+001_job_a                                    [Passed]
+010_broken_boot                              [Failed]
+Run step #0 failed: return code 1 not in allowed return codes (0)
+empty output
+
+003_job_b                                    [Passed]
+011_needs_broken_boot                        [Not run] Dependency failed
+dependency '010_broken_boot' didn't pass (Failed)
+
+012_needs_the_one_before                     [Not run] Dependency failed
+dependency '011_needs_broken_boot' didn't pass (Dependency failed)
+
+013_report                                   [Passed]
+020_switched_off                             [Skipped]
+switched off
+
+021_needs_switched_off                       [Skipped]
+dependency '020_switched_off' was skipped
+
+022_wrong_lane                               [Skipped]
+needs another lane
+
+023_needs_wrong_lane                         [Skipped]
+dependency '022_wrong_lane' was skipped
+
+030_unknown                                  [Not run] Initialization error
+Dependency 'no_such_test' not found
+
+031_cycle_a                                  [Not run] Initialization error
+Dependency cycle: 031_cycle_a -> 032_cycle_b -> 031_cycle_a
+
+032_cycle_b                                  [Not run] Initialization error
+Dependency cycle: 031_cycle_a -> 032_cycle_b -> 031_cycle_a
+
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Skipped (4): 020_switched_off, 021_needs_switched_off, 022_wrong_lane, 023_needs_wrong_lane
+Dependency failed (2): 011_needs_broken_boot, 012_needs_the_one_before
+Initialization error (3): 030_unknown, 031_cycle_a, 032_cycle_b
+Failed (1): 010_broken_boot
+Passed (4): 002_boot, 001_job_a, 003_job_b, 013_report
+Duration: X.XXXs
+

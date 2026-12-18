@@ -1,0 +1,6 @@
+Name:                            003_job_b
+Short description:               Needs the canary, and the first job
+Depends on:                      002_boot, 001_job_a
+Run steps:
+ - [0] Step type:                exec
+       Command:                  {echo_cmd} job b
