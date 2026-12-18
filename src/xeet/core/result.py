@@ -83,6 +83,7 @@ class TestSecondaryStatus(Enum):
     Aborted = auto()
     Timeout = auto()
     PreTestTimeout = auto()
+    DependencyFailed = auto()
 
 
 _STATUS_TEXT = {
@@ -106,6 +107,7 @@ _SUB_STATUS_TEXT = {
     TestSecondaryStatus.Aborted: "Aborted",
     TestSecondaryStatus.Timeout: "Timed out",
     TestSecondaryStatus.PreTestTimeout: "Pre-test timed out",
+    TestSecondaryStatus.DependencyFailed: "Dependency failed",
 }
 
 
@@ -198,6 +200,7 @@ class TestResult(MeasuredResult):
                 self.status.secondary == TestSecondaryStatus.TestErr or \
                 self.status.secondary == TestSecondaryStatus.Timeout or \
                 self.status.secondary == TestSecondaryStatus.PreTestTimeout or \
+                self.status.secondary == TestSecondaryStatus.DependencyFailed or \
                 self.status.secondary == TestSecondaryStatus.Aborted:
             ret = self.status_reason
         elif self.status.primary == TestPrimaryStatus.Failed or \

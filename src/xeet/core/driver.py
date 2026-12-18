@@ -3,7 +3,7 @@ from .result import (IterationResult, TestResult, TestPrimaryStatus, TestSeconda
                      MtrxResult, TestStatus, FixtureResult, time_result)
 from .conf import xeet_conf
 from .event_logger import EventLogger
-from .test import TestModel, Test, Dependency
+from .test import TestModel, Test, Dependency, Requirement
 from .condition import Conditions, ConditionsVerdict
 from .fixture import Fixture, FIXTURES_SETTINGS_KEY
 from .stopper import StopSequence, StopTarget
@@ -14,6 +14,7 @@ from pydantic import ValidationError
 from .events import EventNotifier
 from xeet import XeetException
 from xeet.log import log_info, log_error
+from dataclasses import dataclass
 from threading import Thread, Event, Condition, RLock, Timer
 from signal import signal, SIGINT, SIGTERM
 from functools import cache, cached_property
@@ -27,16 +28,26 @@ _INIT_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.InitEr
 _FIXTURE_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.FixtureErr)
 _ABORTED_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.Aborted)
 _TEST_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.TestErr)
+_DEPENDENCY_ERR_STTS = TestStatus(TestPrimaryStatus.NotRun, TestSecondaryStatus.DependencyFailed)
+_SKIPPED_STTS = TestStatus(TestPrimaryStatus.Skipped)
 
 
 #  A test that failed, or that couldn't run for a reason of its own, as opposed to one that was
-#  skipped, stopped or aborted
+#  skipped, stopped or aborted, or that didn't run because of another test, which is the cause
 def _failed(test_res: TestResult) -> bool:
     status = test_res.status
     if status.primary == TestPrimaryStatus.Failed:
         return True
     return status.primary == TestPrimaryStatus.NotRun and \
-        status.secondary not in (TestSecondaryStatus.Stopped, TestSecondaryStatus.Aborted)
+        status.secondary not in (TestSecondaryStatus.Stopped, TestSecondaryStatus.Aborted,
+                                 TestSecondaryStatus.DependencyFailed)
+
+
+#  What the tests that a test depends on say about it, when they said that it doesn't run
+@dataclass
+class _DependencyVerdict:
+    status: TestStatus
+    reason: str
 
 
 #  A run wide abort request, shared by the driver, the tests pool and the runners. The first
@@ -64,6 +75,10 @@ class _RunAbort:
 class _TestsPool:
     def __init__(self, tests: list[Test], threads: int, abort: _RunAbort) -> None:
         self._base_tests = tests
+        self.names = {test.name for test in tests}
+        #  Whether the dependencies on tests that aren't in the run are ignored. Otherwise a test
+        #  that has to pass can't run without them.
+        self.ignore_missing_deps = False
         self.threads = threads
         self._tests: list[Test] = []
         self.condition = Condition()
@@ -88,6 +103,59 @@ class _TestsPool:
         verdict = self.conditions.get(name)
         return verdict is not None and not verdict.met
 
+    #  What the tests that the test depends on said, if it's that it doesn't run
+    def dependency_verdict(self, name: str) -> _DependencyVerdict | None:
+        return self.dep_verdicts.get(name)
+
+    #  Whether the test is known not to run, and takes no resources
+    def _wont_run(self, test: Test) -> bool:
+        return bool(test.error or test.name in self.blocked or self.conditions_unmet(test.name) or
+                    test.name in self.dep_verdicts)
+
+    #  Whether the test can be handed out, as the tests it depends on ended. If they say that it
+    #  doesn't run, the verdict is kept for the runner.
+    def _dependencies_ended(self, test: Test) -> bool:
+        if test.name in self.dep_verdicts:
+            return True
+        if not test.dependencies or test.model.skip or self._wont_run(test):
+            return True
+        if any(dep.target in self.names and dep.target not in self.finished
+               for dep in test.dependencies):
+            return False
+
+        failed = excluded = skipped = ""
+        for dep in test.dependencies:
+            if dep.require == Requirement.Completed:
+                continue
+            if dep.target not in self.names:
+                if not self.ignore_missing_deps and not excluded:
+                    excluded = dep.target
+                continue
+            status = self.finished[dep.target]
+            if status.primary == TestPrimaryStatus.Passed:
+                continue
+            if status.primary == TestPrimaryStatus.Skipped:
+                skipped = skipped or dep.target
+            elif not failed:
+                failed = f"dependency '{dep.target}' didn't pass ({status})"
+        if failed or excluded:
+            reason = failed or f"dependency '{excluded}' is excluded"
+            self.dep_verdicts[test.name] = _DependencyVerdict(_DEPENDENCY_ERR_STTS, reason)
+        elif skipped:
+            self.dep_verdicts[test.name] = _DependencyVerdict(
+                _SKIPPED_STTS, f"dependency '{skipped}' was skipped")
+        return True
+
+    #  Called when nothing can start, and nothing is running to change that: whatever waits for
+    #  tests that never ended, never will. Returns whether there was such a test.
+    def _give_up_on_dependencies(self) -> bool:
+        stuck = [test for test in self._tests if not self._dependencies_ended(test)]
+        for test in stuck:
+            self.info(f"giving up on '{test.name}', its dependencies can't end")
+            self.dep_verdicts[test.name] = _DependencyVerdict(
+                _DEPENDENCY_ERR_STTS, "its dependencies can never be satisfied")
+        return bool(stuck)
+
     #  Wakes up runners waiting for a test. Must be called after the abort was set.
     def stop(self) -> None:
         with self.condition:
@@ -101,6 +169,8 @@ class _TestsPool:
                     return None
                 test, busy = self._next_test()
                 if busy:
+                    if self.running == 0 and self._give_up_on_dependencies():
+                        continue
                     self.info(f"no obtainable tests, waiting")
                     self.condition.wait()
                     self.info(f"woke up")
@@ -115,11 +185,13 @@ class _TestsPool:
             return None, False
         for i, test in enumerate(self._tests):
             self.info(f"Trying to get test '{test.name}'")
+            if not self._dependencies_ended(test):
+                self.info(f"'{test.name}' waits for the tests it depends on")
+                continue
             try:
                 #  if test.error is set, it means that the test is not runnable
                 #  and should be skipped. No need to check for resources.
-                if not test.error and test.name not in self.blocked and \
-                        not self.conditions_unmet(test.name) and not test.obtain_resources():
+                if not self._wont_run(test) and not test.obtain_resources():
                     self.info(f"resources not available for '{test.name}'")
                     continue
                 if i > 0:
@@ -133,17 +205,27 @@ class _TestsPool:
                 else:
                     self._tests.pop(0)
                 self.info(f"got '{test.name}'")
+                self.running += 1
                 return test, False
             except XeetException as e:
                 self.info(f"Error occurred getting test '{test.name}': {e}")
                 test.error = str(e)
                 self._tests.pop(i)
+                self.running += 1
                 return test, False  # return the test with error, will become a runtime error
         return None, True
 
     def release_test(self, test: Test) -> None:
         with self.condition:
             test.release_resources()
+            self.condition.notify_all()
+
+    #  Called by the runner, once for every test that was handed out, however it ended. The tests
+    #  that depend on it are handed out only after that.
+    def test_ended(self, name: str, status: TestStatus) -> None:
+        with self.condition:
+            self.finished[name] = status
+            self.running -= 1
             self.condition.notify_all()
 
     def insert(self, test: Test) -> None:
@@ -154,6 +236,10 @@ class _TestsPool:
 
     def reset(self, randomize: bool) -> None:
         self.prmttn_abort = _RunAbort()
+        #  How the tests that were handed out ended, and how many of them are still running
+        self.finished: dict[str, TestStatus] = {}
+        self.running = 0
+        self.dep_verdicts: dict[str, _DependencyVerdict] = {}
         self._tests = self._base_tests.copy()
         if randomize:
             shuffle(self._tests)
@@ -190,6 +276,7 @@ class _TestRunner(Thread):
             if self.pool.aborted:
                 self.info(f"aborted before starting test '{self.test.name}'")
                 self.pool.release_test(self.test)
+                self.pool.test_ended(self.test.name, _ABORTED_STTS)
                 break
             self.notifier.on_test_start(test=self.test)
             try:
@@ -197,6 +284,8 @@ class _TestRunner(Thread):
             except XeetException as e:
                 self.info(f"Error occurred during test '{self.test.name}': {e}")
                 self.error = e
+                #  The tests that depend on this one must not wait for it, as it has no result
+                self.pool.test_ended(self.test.name, _TEST_ERR_STTS)
                 #  _TestRunner.stop_all()
                 break
             except Exception as e:
@@ -212,8 +301,13 @@ class _TestRunner(Thread):
             self.notifier.on_test_end(test_res)
             #  The runner has no test now, for a stop to target
             test, self.test = self.test, None
-            if _failed(test_res) and self.pool.on_failure:
-                self.pool.on_failure(test)
+            try:
+                if _failed(test_res) and self.pool.on_failure:
+                    self.pool.on_failure(test)
+            finally:
+                #  Last, so that a run that a failure aborts doesn't start the tests that depend on
+                #  this one
+                self.pool.test_ended(test.name, test_res.status)
 
     def _run_test(self) -> TestResult:
         assert self.test is not None
@@ -235,6 +329,10 @@ class _TestRunner(Thread):
         if blocked_reason:
             return TestResult(test=self.test, status=_FIXTURE_ERR_STTS,
                               status_reason=blocked_reason)
+        dep_verdict = self.pool.dependency_verdict(self.test.name)
+        if dep_verdict:
+            return TestResult(test=self.test, status=dep_verdict.status,
+                              status_reason=dep_verdict.reason)
 
         return self.test.run()
 
