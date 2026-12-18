@@ -1,0 +1,48 @@
+
+Starting Xeet
+=============
+Running tests: 001_pre_run_timeout, 002_run_timeout, 003_post_run_timeout, 004_step_timeout_in_run, 005_step_timeout_in_pre_run, 010_limit_from_the_settings, 011_limit_from_a_variable, 012_no_limit, 013_invalid_limit, 020_expected_failure, 021_within_the_limits
+
+
+Iteration #0/0
+001_pre_run_timeout                          [Not run] Pre-test timed out
+Pre-run phase timed out after 0.3s (stopped at step #0)
+
+002_run_timeout                              [Failed] Timed out
+Run phase timed out after 0.3s (stopped at step #0)
+
+003_post_run_timeout                         [Passed]
+NOTICE: Post-test failed or didn't complete
+Post-run phase timed out after 0.3s (stopped at step #0)
+
+004_step_timeout_in_run                      [Failed] Timed out
+Run step #0 timed out after 0.3s
+
+005_step_timeout_in_pre_run                  [Not run] Pre-test timed out
+Pre-run step #0 timed out after 0.3s
+
+010_limit_from_the_settings                  [Failed] Timed out
+Run phase timed out after 0.3s (stopped at step #0)
+
+011_limit_from_a_variable                    [Failed] Timed out
+Run phase timed out after 0.3s (stopped at step #0)
+
+012_no_limit                                 [Passed]
+013_invalid_limit                            [Not run] Initialization error
+Unknown variable 'no_such_variable'
+
+020_expected_failure                         [Passed] Expected failure
+021_within_the_limits                        [Passed]
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Pre-test timed out (2): 001_pre_run_timeout, 005_step_timeout_in_pre_run
+Initialization error (1): 013_invalid_limit
+Timed out (4): 002_run_timeout, 004_step_timeout_in_run, 010_limit_from_the_settings, 011_limit_from_a_variable
+Passed (3): 003_post_run_timeout, 012_no_limit, 021_within_the_limits
+Expected failure (1): 020_expected_failure
+Duration: X.XXXs
+

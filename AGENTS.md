@@ -324,7 +324,11 @@ the (filtered) captured output against golden files.
   `xeet_not_run_rcs.yaml` — return codes that mean a step wasn't run (`413_*`);
   `xeet_conditions.yaml` — what each outcome of a condition looks like, also
   with fixtures (`414_*`, `415_*`), and `xeet_conditions_deadline.yaml` — a
-  deadline that ends a condition that is being checked (`416_*`).
+  deadline that ends a condition that is being checked (`416_*`);
+  `xeet_timeouts.yaml` — the time limits of phases and steps, where they come
+  from, and what they end in (`417_*`, `418_*`). The tests that have to time
+  out have short limits and the others long ones, so a slow machine can't
+  change an outcome.
 - Golden files live in `tests/xeet.expected/` (tracked); actual runs land
   in `tests/xeet.out/` (gitignored). `output_filters` on the outer steps
   scrub `{XEET_ROOT}` -> `__XEET_ROOT__` and durations -> `X.XXXs` for
