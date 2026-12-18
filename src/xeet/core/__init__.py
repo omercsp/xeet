@@ -63,6 +63,8 @@ class XeetRunSettings:
     jobs: int = 1
     randomize: bool = False
     fixtures: bool = True  # If False, fixtures setups and teardowns aren't executed
+    deps: bool = True  # If False, the tests that tests depend on aren't added to the run, and the
+    #  dependencies on tests that aren't in it are ignored
     deadline: float | None = None  # Seconds from the start of the run, after which it is aborted
     fail_fast: bool = False  # If True, no test is started after a test failed
 
