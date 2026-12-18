@@ -112,7 +112,10 @@ that the names stand for: a test with a matrix stands for all its permutation
 tests, `name:N` for one. A bad dependency (unknown, abstract, a matrix without
 permutations, self, a cycle: `_mark_dependency_cycles`, iterative DFS, the
 error names the cycle) is a `Test.error`, so `NotRun/InitErr`; what depends on
-such a test is not an error, it just doesn't run.
+such a test is not an error, it just doesn't run. `_XeetDriver.run` adds the
+dependencies of the selected tests (`_with_dependencies`; 'allowed' is
+`fetch_tests` with names, fuzzy names and include groups cleared, so exclusions
+keep working) unless `XeetRunSettings.deps` is false (`--no-deps`).
 `_TestsPool` schedules by them: `_dependencies_ended` is checked in
 `_next_test` before the resources, and once all the dependencies in the run
 ended it decides a `_DependencyVerdict`, kept in `dep_verdicts` for the runner
@@ -311,6 +314,10 @@ Infrastructure lives in `ut/__init__.py` and `conftest.py`:
 - `test_run_control.py` shows how to test aborts deterministically: dummy
   steps plus an `EventReporter` hook that calls `driver._stop_runners()`
   (the SIGINT handler), with no real signals or sleeps.
+- `test_dependencies.py` tests the dependencies through the results and the
+  order of the `on_test_start`/`on_test_end` events (`_Order`), with dummy
+  steps. A run that could hang is aborted by a timer, so that it fails the test
+  instead of hanging it, and the pool is also tested alone, with fake tests.
 - `test_timeouts.py` tests the time limits with a controllable probe step (it
   runs for a given time, or until it is stopped), a fake stop target for the
   `Watchdog`, and real processes for the graceful stop;

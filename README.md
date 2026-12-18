@@ -23,6 +23,7 @@
 - **Resource Pools & Concurrency Control**: Define shared resource pools (ports, database instances, accounts) and allocate them to tests to prevent contention or serialize specific tests during parallel execution.
 - **Fixtures**: Define named setup and teardown steps once, and have them run once per iteration for the tests that require them.
 - **Conditional Tests**: Decide whether a test runs with commands of your own (`run_if`), e.g. skip a test that doesn't fit the environment of the run.
+- **Test Dependencies**: Make a test run after the tests it depends on, and only if they passed, however many threads run the tests.
 - **Time Limits**: Bound every phase of a test (`pre_run_timeout`, `run_timeout`, `post_run_timeout`) and every step (`timeout`), with a graceful stop that also takes down the processes a command started.
 - **Parameter Matrix**: Define global matrix variables (lists of values) to automatically execute test suites across the full cartesian product of permutations.
 - **CI Results**: Write the results as JUnit XML with `--junit FILE`, for Jenkins, Bazel and other CI systems.
@@ -665,7 +666,13 @@ A dependency is the name of a test, which has to pass, or a mapping with its `te
 - **Inheritance**: A test that doesn't set `depends_on` inherits it from its base test. A test that does replaces it, and `depends_on: []` clears it.
 - **Matrix and iterations**: Every iteration, and every global matrix permutation, runs its tests with their dependencies on their own, so a test that fails in one permutation doesn't hold back the others. A dependency on a test that has a `matrix` is a dependency on all of its permutations, which all have to pass. `depends_on: [test:1]` names the permutation of index `1`, and only it. The permutations of a test that depends on another test all depend on it.
 
-### 2. Invalid Dependencies
+### 2. Selection
+
+- **Dependencies are added**: Running a test also runs the tests it depends on, and the tests they depend on, so `xeet run -t job_a` runs `boot` too. This doesn't change `list` and `info`, which show what was selected.
+- **Excluded tests**: A test that is excluded, with `-T`, `-X` or the other filters that leave it out, is not added. A test that requires a pass of it doesn't run, with the reason `dependency 'boot' is excluded`, and a test that requires it to be completed does.
+- **`--no-deps`**: Nothing is added, and a dependency on a test that isn't run is ignored. `xeet run -t job_a --no-deps` runs `job_a` alone. The dependencies among the tests that are run still count, so a failing `boot` still keeps `job_a` from running if both are selected.
+
+### 3. Invalid Dependencies
 
 - **Errors**: A dependency on a test that doesn't exist, that is abstract, that has a matrix without permutations, or on the test itself, even through inheritance, makes the test `Not run` / `Initialization error`. So does a cycle, and every test in it, naming it: `Dependency cycle: a -> b -> a`. The tests that depend on them just don't run.
 - **Inspecting**: `xeet info` shows the dependencies of a test.
@@ -771,6 +778,9 @@ xeet run --randomize                 # Randomize test execution order per iterat
 
 # Run tests without setting up and tearing down fixtures
 xeet run --no-fixtures
+
+# Run tests alone, without the tests they depend on
+xeet run -t job_a --no-deps
 
 # Matrix permutation selection
 xeet run -p 0,1                      # Run only specific matrix permutations
