@@ -19,6 +19,7 @@ variables:
   not_run_rcs_run_cmd: '{run_base_cmd} -c testbed/xeet_not_run_rcs.yaml'
   conditions_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions.yaml'
   conditions_deadline_run_cmd: '{run_base_cmd} -c testbed/xeet_conditions_deadline.yaml'
+  timeouts_run_cmd: '{run_base_cmd} -c testbed/xeet_timeouts.yaml'
   junit_file: 'testbed/xeet_out/{XEET_TEST_NAME}.xml'
 settings:
   base_test_step:
@@ -284,3 +285,10 @@ tests:
       - cmd: '{conditions_deadline_run_cmd} --deadline 1'
         base: settings.base_test_step
         allowed_rc: [2]
+  - name: 417_timeouts
+    short_desc: Phases and steps that exceed their time limits are stopped, and say so
+    groups: [timeouts, run]
+    run:
+      - cmd: '{timeouts_run_cmd}'
+        base: settings.base_test_step
+        allowed_rc: [3]
