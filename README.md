@@ -183,7 +183,7 @@ A list of test descriptors.
 | `matrix` | `dict` | Test-scoped parameter matrix generating permutation variants. |
 | `resources` | `list[resource_req]` | Shared resources required by this test before execution. |
 | `fixtures` | `list[string]` | Names of the fixtures (defined under `settings.fixtures`) the test requires. |
-| `depends_on` | `list[string \| dependency]` | The tests that this one depends on. Inherited from the base test if not set. |
+| `depends_on` | `list[string \| dependency]` | The tests that this one depends on (see [Test Dependencies](#test-dependencies)). Inherited from the base test if not set. |
 | `run_if` | `list[condition]` | Commands that decide whether the test runs (see [Conditional Tests](#conditional-tests)). Inherited from the base test if not set. |
 | `pre_run` | `list[step]` | Setup steps executed before the main phase. |
 | `run` | `list[step]` | Main test steps. |
@@ -630,6 +630,48 @@ tests:
 
 ---
 
+## Test Dependencies
+
+A test can depend on other tests, so that it runs after them, and only if they passed. That is for a test that makes sense only after another one succeeded, such as a canary that checks that the environment booted, or a test that registers what others use. Without it, a test that fails because of its prerequisite buries the cause in noise.
+
+```yaml
+tests:
+  - name: boot
+    run: [{cmd: "check_boot.sh"}]
+  - name: job_a
+    depends_on: [boot]
+    run: [{cmd: "run_job.sh a"}]
+  - name: job_b
+    depends_on:
+      - boot
+      - {test: job_a, require: completed}
+    run: [{cmd: "run_job.sh b"}]
+```
+
+A dependency is the name of a test, which has to pass, or a mapping with its `test` and what it `require`s of it:
+
+| Requirement | The test runs |
+|---|---|
+| `passed` (the default) | After the other test ended, and only if it passed. A failure that was expected is a pass. |
+| `completed` | After the other test ended, however it ended. It is about the order only. |
+
+### 1. What Happens
+
+- **Order**: A test is started only after the tests it depends on ended, whatever `-j` and `--randomize` say. Other tests don't wait for it, so independent tests still run in parallel. The tests declared in the file need not be in their order.
+- **A test that didn't pass**: A test that requires a pass, of a test that failed, or that didn't run for any reason, doesn't run. It is `Not run` / `Dependency failed`, and its reason names the dependency and its status, e.g. `dependency 'boot' didn't pass (Failed)`. A test that depends on that one doesn't run either, so a failure doesn't leave a trail of failing tests behind it, but of tests that didn't run. As it is a consequence, it doesn't stop a run with `--fail-fast`, nor a matrix permutation with `abort_on_failure`.
+- **A skipped test**: A test that requires a pass of a test that was skipped, by `skip` or by its `run_if` conditions, is skipped too, with the reason `dependency 'boot' was skipped`, and so are the tests that depend on it. A prerequisite that is switched off switches its tests off, and the run still ends with exit code `0`. A dependency that only has to be completed doesn't keep a test from running.
+- **Resources**: A test that doesn't run, because of what it depends on, doesn't take its resources.
+- **Fixtures and conditions**: They are decided before any test runs. A test that doesn't run for a dependency still counts as a user of its fixtures, which are set up, and its conditions can't use the results of its dependencies.
+- **Inheritance**: A test that doesn't set `depends_on` inherits it from its base test. A test that does replaces it, and `depends_on: []` clears it.
+- **Matrix and iterations**: Every iteration, and every global matrix permutation, runs its tests with their dependencies on their own, so a test that fails in one permutation doesn't hold back the others. A dependency on a test that has a `matrix` is a dependency on all of its permutations, which all have to pass. `depends_on: [test:1]` names the permutation of index `1`, and only it. The permutations of a test that depends on another test all depend on it.
+
+### 2. Invalid Dependencies
+
+- **Errors**: A dependency on a test that doesn't exist, that is abstract, that has a matrix without permutations, or on the test itself, even through inheritance, makes the test `Not run` / `Initialization error`. So does a cycle, and every test in it, naming it: `Dependency cycle: a -> b -> a`. The tests that depend on them just don't run.
+- **Inspecting**: `xeet info` shows the dependencies of a test.
+
+---
+
 ## Time Limits
 
 A phase of a test, or a single step, can be given a time limit. When it is up, what runs is stopped, so that a hung test, or a hung cleanup, can't hang the run:
@@ -689,8 +731,8 @@ tests:
 |---|---|
 | Passed, or failed as expected | A plain case |
 | Failed (including an unexpected pass and a `run` that timed out) | `<failure>` |
-| Not run (including a pre-run error, a `pre_run` that timed out, a fixture error, a condition that couldn't be checked, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
-| Skipped (marked to be skipped, or a condition that doesn't hold) | `<skipped>` with the reason |
+| Not run (including a pre-run error, a dependency that didn't pass, a `pre_run` that timed out, a fixture error, a condition that couldn't be checked, an interrupted test, and the tests an interrupted run didn't get to start) | `<error>`, matching exit code `2` |
+| Skipped (marked to be skipped, a condition that doesn't hold, or a skipped dependency) | `<skipped>` with the reason |
 
 - **Details**: The `type` of a failure or an error is the status shown by `xeet` (e.g. `Pre-test error`), its `message` is the first line of the reason, and its text is the whole reason, shortened if it's very long. For a test that failed or didn't run, `<system-out>` and `<system-err>` hold the last lines of the output of the step that failed, and where its files are. A test that passed carries no output. If its post-run steps failed, a notice about it is in `<system-out>`.
 - **Fixtures**: A fixture whose setup failed is a case of its own (`fixture:<name>:setup`), telling why the tests that require it didn't run. A failed teardown doesn't change any result, so it's not a case. It is mentioned in the `<system-err>` of the suite.
@@ -812,7 +854,7 @@ xeet dump config -p "settings.common_steps"
 
 - `0` — All selected tests ran and passed.
 - `1` — One or more tests failed.
-- `2` — One or more tests could not be run (e.g. `pre_run` error or timeout, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted, reached its deadline or stopped on a failure).
+- `2` — One or more tests could not be run (e.g. `pre_run` error or timeout, a dependency that didn't pass, invalid command, a failed fixture setup, or tests that were never started because the run was interrupted, reached its deadline or stopped on a failure).
 - `3` — Both test failures and unrunnable tests occurred (`1 + 2`).
 - `255` — `xeet` itself failed, e.g. on an invalid configuration, or a JUnit file that can't be written.
 

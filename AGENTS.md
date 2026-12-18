@@ -51,8 +51,8 @@ args.py -> cli.py -> core/api.py -> core/driver.py -> core/test.py -> core/step.
 
 `xrun` -> `run_tests` -> `xeet_driver(settings)` -> validate required
 fixtures -> for each iteration -> for each global matrix permutation ->
-conditions pass -> fixtures setup pass -> for each test -> obtain resources
-(defer if busy) -> `Test.run()` -> `setup()` -> three phases
+conditions pass -> fixtures setup pass -> for each test -> dependencies ended
+-> obtain resources (defer if busy) -> `Test.run()` -> `setup()` -> three phases
 (`pre`/`main`/`post`) -> per step `Step.run()` -> release resources ->
 fixtures teardown pass.
 
@@ -113,6 +113,23 @@ tests, `name:N` for one. A bad dependency (unknown, abstract, a matrix without
 permutations, self, a cycle: `_mark_dependency_cycles`, iterative DFS, the
 error names the cycle) is a `Test.error`, so `NotRun/InitErr`; what depends on
 such a test is not an error, it just doesn't run.
+`_TestsPool` schedules by them: `_dependencies_ended` is checked in
+`_next_test` before the resources, and once all the dependencies in the run
+ended it decides a `_DependencyVerdict`, kept in `dep_verdicts` for the runner
+(`_TestRunner._test_result`): a dependency that isn't `Passed` => `NotRun/
+DependencyFailed` (a failing one wins over an excluded one, which wins over a
+skipped one); a skipped one => `Skipped`; `completed` ones only order. A
+dependency that isn't in the run is 'excluded' (NotRun), or ignored with
+`pool.ignore_missing_deps`. Tests that won't run anyway (`_wont_run`, `skip`)
+don't wait. The runner reports every handed out test with
+`pool.test_ended(name, status)` on every exit path (`running` counts the tests
+handed out, and `finished` holds their statuses), after `on_failure`, so that a
+failure that aborts the run is seen before its dependents are handed out.
+Safety net: when nothing can be handed out and `running == 0`,
+`_give_up_on_dependencies` gives the waiting tests a `NotRun/DependencyFailed`
+verdict instead of letting the runners wait for ever. `_failed()` ignores
+`DependencyFailed` (a consequence), so it can't trigger `--fail-fast` or
+`abort_on_failure`.
 
 Phase semantics (`core/test.py`, `Test._exec_phase`):
 - `pre` (output dir `pre0`, stop-on-error) — failure => test
