@@ -1,0 +1,69 @@
+
+Starting Xeet
+=============
+Running tests: 001_holds, 002_doesnt_hold, 003_default_reason, 004_reason_with_variable, 005_first_to_fail_decides, 010_broken_condition, 011_cannot_start, 012_takes_too_long, 013_not_allowed_field, 014_unknown_variable, 020_skipped_with_a_fixture, 021_skipped_with_a_broken_fixture, 022_runs_with_a_broken_fixture
+Fixtures: sim, broken_sim
+
+
+Iteration #0/0
+Setup fixture 'sim'                          [Skipped] No runnable test requires it
+Setup fixture 'broken_sim'                   [Failed]
+Setup step #0 failed: return code 1 not in allowed return codes (0)
+empty output
+
+001_holds                                    [Passed]
+002_doesnt_hold                              [Skipped]
+needs another lane
+
+003_default_reason                           [Skipped]
+condition #0 ('python3 __XEET_ROOT__/testbed/../../scripts/testing/rc.py 1') doesn't hold
+
+004_reason_with_variable                     [Skipped]
+this lane is roce, and the test needs another one
+
+005_first_to_fail_decides                    [Skipped]
+the second condition
+
+010_broken_condition                         [Not run] Test error
+condition #0 ('python3 __XEET_ROOT__/testbed/../../scripts/testing/emit.py 2 74686520636865636b65722069732062726f6b656e0a -') returned 2, but only 0 (holds) and 1 (doesn't hold) are valid
+output tail:
+------
+the checker is broken
+
+------
+
+011_cannot_start                             [Not run] Test error
+condition #0 ('no_such_condition_command') didn't complete: [Errno 2] No such file or directory: 'no_such_condition_command'
+
+012_takes_too_long                           [Not run] Test error
+condition #0 ('python3 __XEET_ROOT__/testbed/../../scripts/testing/sleep.py 30') didn't complete: Timeout expired after 0.5s
+
+013_not_allowed_field                        [Not run] Initialization error
+error initializing condition 0: A condition is judged by its return code alone, so it can't set allowed_rc
+
+014_unknown_variable                         [Not run] Initialization error
+error setting up condition #0 - Unknown variable 'no_such_variable'
+
+020_skipped_with_a_fixture                   [Skipped]
+no simulator for this lane
+
+021_skipped_with_a_broken_fixture            [Skipped]
+skipped, however the fixture fails
+
+022_runs_with_a_broken_fixture               [Not run] Fixture error
+Fixture 'broken_sim' setup failed: Setup step #0 failed: return code 1 not in allowed return codes (0)
+empty output
+
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Skipped (6): 002_doesnt_hold, 003_default_reason, 004_reason_with_variable, 005_first_to_fail_decides, 020_skipped_with_a_fixture, 021_skipped_with_a_broken_fixture
+Test error (3): 010_broken_condition, 011_cannot_start, 012_takes_too_long
+Initialization error (2): 013_not_allowed_field, 014_unknown_variable
+Fixture error (1): 022_runs_with_a_broken_fixture
+Passed (1): 001_holds
+Duration: X.XXXs
+

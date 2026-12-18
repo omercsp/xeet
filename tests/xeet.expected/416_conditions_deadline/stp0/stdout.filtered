@@ -1,0 +1,20 @@
+
+Starting Xeet
+=============
+Running tests: 001_long_condition, 002_never_checked
+Fixtures: env
+
+
+Iteration #0/0
+Setup fixture 'env'                          [Skipped] Run aborted
+
+
+Summary:
+========
+Total iterations: 1
+Threads used per iteration: 1
+Aborted (2): 001_long_condition, 002_never_checked
+Duration: X.XXXs
+
+NOTICE: run aborted - Deadline of 1 seconds reached
+

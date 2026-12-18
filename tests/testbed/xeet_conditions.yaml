@@ -1,0 +1,95 @@
+include: [xeet_base.yaml]
+variables:
+  lane: roce
+settings:
+  fixtures:
+    sim:
+      setup:
+        - cmd: "{echo_cmd} booting the simulator"
+      teardown:
+        - cmd: "{echo_cmd} stopping the simulator"
+    broken_sim:
+      setup:
+        - cmd: "{false_cmd}"
+tests:
+  #  What a condition says
+  - name: 001_holds
+    run_if:
+      - cmd: "{true_cmd}"
+    run:
+      - cmd: "{echo_cmd} ran"
+  - name: 002_doesnt_hold
+    run_if:
+      - cmd: "{false_cmd}"
+        reason: needs another lane
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 003_default_reason
+    run_if:
+      - cmd: "{false_cmd}"
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 004_reason_with_variable
+    run_if:
+      - cmd: "{false_cmd}"
+        reason: "this lane is {lane}, and the test needs another one"
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 005_first_to_fail_decides
+    run_if:
+      - cmd: "{true_cmd}"
+      - cmd: "{false_cmd}"
+        reason: the second condition
+      - cmd: "{rc_cmd} 2"
+    run:
+      - cmd: "{echo_cmd} never"
+
+  #  A condition that can't tell
+  - name: 010_broken_condition
+    run_if:
+      - cmd: "python3 {scripts_dir}/emit.py 2 74686520636865636b65722069732062726f6b656e0a -"
+        reason: never shown
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 011_cannot_start
+    run_if:
+      - cmd: "no_such_condition_command"
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 012_takes_too_long
+    run_if:
+      - cmd: "{sleep_cmd} 30"
+        timeout: 0.5
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 013_not_allowed_field
+    run_if:
+      - cmd: "{true_cmd}"
+        allowed_rc: [0, 1]
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 014_unknown_variable
+    run_if:
+      - cmd: "{rc_cmd} {no_such_variable}"
+    run:
+      - cmd: "{echo_cmd} never"
+
+  #  Tests that don't run don't take their fixtures
+  - name: 020_skipped_with_a_fixture
+    fixtures: [sim]
+    run_if:
+      - cmd: "{false_cmd}"
+        reason: no simulator for this lane
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 021_skipped_with_a_broken_fixture
+    fixtures: [broken_sim]
+    run_if:
+      - cmd: "{false_cmd}"
+        reason: skipped, however the fixture fails
+    run:
+      - cmd: "{echo_cmd} never"
+  - name: 022_runs_with_a_broken_fixture
+    fixtures: [broken_sim]
+    run:
+      - cmd: "{echo_cmd} never"
