@@ -1,9 +1,16 @@
 from ut import pytest, XeetUnittest, TEST0, TEST1, GROUP0, GROUP1
+from xeet import xeet_version
 from xeet.args import (parse_arguments, _DISPLAY_COMPONENTS, _display_component_complete,
                        _groups_complete, _tests_complete, _token_list_complete)
+from xeet.core import TestsCriteria, XeetRunSettings
+from xeet.reporters import BaseConsoleReporterOpts, ConsolePrinterOpts
+from collections.abc import Callable
+from dataclasses import replace
 import argparse
 import os
 import sys
+import xeet.__main__ as xmain
+import xeet.cli as actions
 
 
 def _parse(monkeypatch: pytest.MonkeyPatch, *args: str):
@@ -31,6 +38,192 @@ def test_deadline_bad_value(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Capt
     assert "--deadline" in capsys.readouterr().err
 
 
+def test_version_option(monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture):
+    with pytest.raises(SystemExit) as exc:
+        _parse(monkeypatch, "--version")
+    assert exc.value.code == 0
+    assert capsys.readouterr().out.strip() == f"v{xeet_version}"
+
+
+# What xrun() passes on for a command line with no options. Every case below changes the
+# expectation only by what its option is meant to change, so an option that is wired to the wrong
+# field fails too.
+_RUN_CRITERIA = TestsCriteria(matrix_tests=False)
+_LIST_CRITERIA = TestsCriteria(implicit_prmttn_tests=False)
+_INFO_CRITERIA = TestsCriteria(implicit_prmttn_tests=False, abstract_tests=True)
+_CRITERIA = {"run": _RUN_CRITERIA, "list": _LIST_CRITERIA, "info": _INFO_CRITERIA}
+
+
+def _run_call(conf: str | None = None, junit: str | None = None,
+              display: BaseConsoleReporterOpts | None = None, **settings) -> list[tuple]:
+    base = XeetRunSettings(criteria=_RUN_CRITERIA, output_dir=None)  # type: ignore[arg-type]
+    return [("run_tests", (conf, replace(base, **settings), display or ConsolePrinterOpts(),
+                           junit))]
+
+
+def _list_call(conf: str | None = None, names_only: bool = False,
+               criteria: TestsCriteria = _LIST_CRITERIA) -> list[tuple]:
+    return [("list_tests", (conf, names_only, criteria))]
+
+
+def _info_call(conf: str | None = None, criteria: TestsCriteria = _INFO_CRITERIA,
+               expand: bool = False, full: bool = False, permutation: int = -1,
+               no_wrap: bool = False) -> list[tuple]:
+    return [("show_test_info", (conf, criteria, expand, full, permutation, no_wrap))]
+
+
+def _groups_call(conf: str | None = None) -> list[tuple]:
+    return [("list_groups", (conf,))]
+
+
+_CALLS: dict[str, Callable[..., list[tuple]]] = {
+    "run": _run_call, "list": _list_call, "info": _info_call, "groups": _groups_call}
+
+
+def _printer(verbosity: str = "", cls: type[BaseConsoleReporterOpts] = ConsolePrinterOpts
+             ) -> BaseConsoleReporterOpts:
+    opts = cls()
+    if verbosity:
+        getattr(opts, f"set_{verbosity}")()
+    return opts
+
+
+# option strings, value, the TestsCriteria field it sets, and what the field must hold
+_FILTERS = [
+    (("-g", "--group"), "g1,g2", "include_groups", ["g1", "g2"]),
+    (("-G", "--require-group"), "g1,g2", "require_groups", {"g1", "g2"}),
+    (("-X", "--exclude-group"), "g1,g2", "exclude_groups", {"g1", "g2"}),
+    (("-t", "--test"), "t1,t2", "names", ["t1", "t2"]),
+    (("-T", "--exclude-test"), "t1,t2", "exclude_names", {"t1", "t2"}),
+    (("-z", "--fuzzy-test"), "z1,z2", "fuzzy_names", ["z1", "z2"]),
+    (("-Z", "--fuzzy-exclude-test"), "z1,z2", "fuzzy_exclude_names", {"z1", "z2"}),
+]
+
+# What each way of asking for the log verbosity must pass on
+_LOG_VERBOSITY = [([], 0), (["-v"], 1), (["-vv"], 2), (["--log-verbosity"], 1)]
+
+_CASES: list[tuple[list[str], list[tuple]]] = [
+    # no options
+    (["run"], _run_call()),
+    (["list"], _list_call()),
+    (["info"], _info_call()),
+    (["groups"], _groups_call()),
+    (["dump", "schema"], [("dump_schema", ("config",))]),
+
+    # run
+    (["run", "-r", "3"], _run_call(iterations=3)),
+    (["run", "--repeat", "3"], _run_call(iterations=3)),
+    (["run", "-j", "4"], _run_call(jobs=4)),
+    (["run", "--jobs", "4"], _run_call(jobs=4)),
+    (["run", "-O", "out"], _run_call(output_dir="out")),
+    (["run", "--output-dir", "out"], _run_call(output_dir="out")),
+    (["run", "--junit", "res.xml"], _run_call(junit="res.xml")),
+    (["run", "--deadline", "2.5"], _run_call(deadline=2.5)),
+    (["run", "-x"], _run_call(fail_fast=True)),
+    (["run", "--fail-fast"], _run_call(fail_fast=True)),
+    (["run", "--randomize"], _run_call(randomize=True)),
+    (["run", "--no-fixtures"], _run_call(fixtures=False)),
+    (["run", "--no-deps"], _run_call(deps=False)),
+    (["run", "-p", "1,3"], _run_call(criteria=replace(_RUN_CRITERIA, prmttn_idxs_inc={1, 3}))),
+    (["run", "--permutations", "1,3"],
+     _run_call(criteria=replace(_RUN_CRITERIA, prmttn_idxs_inc={1, 3}))),
+    (["run", "-P", "2"], _run_call(criteria=replace(_RUN_CRITERIA, prmttn_idxs_exc={2}))),
+    (["run", "--no-permutations", "2"],
+     _run_call(criteria=replace(_RUN_CRITERIA, prmttn_idxs_exc={2}))),
+
+    # run output
+    (["run", "--concise"], _run_call(display=_printer("concise"))),
+    (["run", "--verbose"], _run_call(display=_printer("verbose"))),
+    (["run", "--quiet"], _run_call(display=_printer("quiet"))),
+    (["run", "--full-timing"], _run_call(display=ConsolePrinterOpts(full_timing=True))),
+    (["run", "--display", "+criteria,-header"],
+     _run_call(display=ConsolePrinterOpts(criteria=True, header=False))),
+    (["run", "--debug"], _run_call(debug=True, display=_printer(cls=BaseConsoleReporterOpts))),
+    (["run", "--debug", "--concise"],
+     _run_call(debug=True, display=_printer("concise", BaseConsoleReporterOpts))),
+
+    # list
+    (["list", "-a"], _list_call(criteria=replace(_LIST_CRITERIA, abstract_tests=True))),
+    (["list", "--all"], _list_call(criteria=replace(_LIST_CRITERIA, abstract_tests=True))),
+    (["list", "--names-only"], _list_call(names_only=True)),
+
+    # list and info
+    *[([cmd, "--no-matrix-tests"], _CALLS[cmd](criteria=replace(_CRITERIA[cmd],
+                                                                matrix_tests=False)))
+      for cmd in ("list", "info")],
+    *[([cmd, "--show-permutations-tests"],
+       _CALLS[cmd](criteria=replace(_CRITERIA[cmd], implicit_prmttn_tests=True)))
+      for cmd in ("list", "info")],
+
+    # info
+    (["info", "-x"], _info_call(expand=True)),
+    (["info", "--expand"], _info_call(expand=True)),
+    (["info", "-f"], _info_call(full=True)),
+    (["info", "--full"], _info_call(full=True)),
+    (["info", "--no-wrap"], _info_call(no_wrap=True)),
+    (["info", "-p", "2"], _info_call(permutation=2)),
+    (["info", "--permutation", "2"], _info_call(permutation=2)),
+
+    # dump
+    (["dump", "schema", "-t", "unified"], [("dump_schema", ("unified",))]),
+    (["dump", "schema", "--type", "test"], [("dump_schema", ("test",))]),
+    (["dump", "test", "-t", "t1"], [("dump_test", (None, "t1"))]),
+    (["dump", "test", "--test-name", "t1", "-c", "x.yaml"], [("dump_test", ("x.yaml", "t1"))]),
+    (["dump", "test", "-t", "t1", "--conf", "x.yaml"], [("dump_test", ("x.yaml", "t1"))]),
+    (["dump", "config"], [("dump_config", (None, None))]),
+    (["dump", "config", "-c", "x.yaml"], [("dump_config", ("x.yaml", None))]),
+    (["dump", "config", "--conf", "x.yaml"], [("dump_config", ("x.yaml", None))]),
+    (["dump", "config", "-p", "tests"], [("dump_config", (None, "tests"))]),
+    (["dump", "config", "--path", "tests"], [("dump_config", (None, "tests"))]),
+
+    # global options
+    (["--no-colors", "groups"], [("disable_colors", ())] + _groups_call()),
+    (["--no-colors", "dump", "schema"], [("disable_colors", ()), ("dump_schema", ("config",))]),
+
+    # the options that every command with a configuration file has
+    *[([cmd, opt, "x.yaml"], _CALLS[cmd](conf="x.yaml"))
+      for cmd in _CALLS for opt in ("-c", "--conf")],
+    *[([cmd, "--log-file", "f.log", *verbosity],
+       [("init_logging", ("Xeet", "f.log", count))] + _CALLS[cmd]())
+      for cmd in _CALLS for verbosity, count in _LOG_VERBOSITY],
+
+    # the test filters, which run, list and info share
+    *[([cmd, opt, value], _CALLS[cmd](criteria=replace(_CRITERIA[cmd], **{field: expected})))
+      for cmd in _CRITERIA for opts, value, field, expected in _FILTERS for opt in opts],
+]
+
+
+@pytest.fixture
+def cmd_line(monkeypatch: pytest.MonkeyPatch) -> Callable[..., list[tuple]]:
+    calls: list[tuple] = []
+
+    def spy(name: str) -> Callable[..., int]:
+        def _spy(*args) -> int:
+            calls.append((name, args))
+            return 0
+        return _spy
+
+    for name in ("run_tests", "list_tests", "list_groups", "show_test_info", "dump_schema",
+                 "dump_test", "dump_config"):
+        monkeypatch.setattr(actions, name, spy(name))
+    for name in ("init_logging", "disable_colors"):
+        monkeypatch.setattr(xmain, name, spy(name))
+
+    def run(*argv: str) -> list[tuple]:
+        calls.clear()
+        monkeypatch.setattr(sys, "argv", ["xeet", *argv])
+        assert xmain.xrun() == 0
+        return list(calls)
+    return run
+
+
+@pytest.mark.parametrize("argv, expected", [pytest.param(argv, expected, id=" ".join(argv))
+                                            for argv, expected in _CASES])
+def test_options_reach_the_actions(cmd_line: Callable[..., list[tuple]], argv: list[str],
+                                   expected: list[tuple]):
+    assert cmd_line(*argv) == expected
+
+
 def _actions(parser: argparse.ArgumentParser) -> list[argparse.Action]:
     ret = []
     for action in parser._actions:
@@ -54,6 +247,15 @@ def _parser(monkeypatch: pytest.MonkeyPatch) -> argparse.ArgumentParser:
     _parse(monkeypatch, "groups")
     assert len(parsers) == 1
     return parsers[0]
+
+
+def test_every_option_has_a_case(monkeypatch: pytest.MonkeyPatch):
+    options = {option for action in _actions(_parser(monkeypatch))
+               for option in action.option_strings}
+    # '--version' has a test of its own
+    options -= {"-h", "--help", "--version"}
+    assert options
+    assert options <= {arg for argv, _ in _CASES for arg in argv}
 
 
 @pytest.mark.parametrize("argv, expected", [
