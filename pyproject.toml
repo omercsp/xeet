@@ -1,11 +1,12 @@
 [build-system]
-requires = ["setuptools>=72", "setuptools_scm[toml]>=8.0.1"]
+requires = ["setuptools>=77.0.3", "setuptools_scm[toml]>=8.0.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "xeet"
 dynamic = ["version"]
 description = "End to end testing framework and orchestrator"
+license = "Apache-2.0"
 authors = [
     {name = "Omer Caspi", email = "omer.caspi@gmail.com"},
 ]
@@ -32,7 +33,7 @@ requires-python = ">=3.11,<4"
 
 [project.optional-dependencies]
 devel = [
-	"setuptools>=72",
+	"setuptools>=77.0.3",
 	"setuptools_scm>8.1",
 	"pytest>=8.3",
 	"pytest-xdist",
